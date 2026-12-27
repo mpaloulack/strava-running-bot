@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.4](https://github.com/mpaloulack/strava-running-bot/compare/v1.1.3...v1.1.4) (2026-12-27)
+
+
+### Bug Fixes
+
+* **deps:** update dependencies ([#113](https://github.com/mpaloulack/strava-running-bot/issues/113)) ([dc1438d](https://github.com/mpaloulack/strava-running-bot/commit/dc1438d63b4cc5be6c5b9fdc5cad059feaf894e4))
+
 ## [1.1.3](https://github.com/mpaloulack/strava-running-bot/compare/v1.1.2...v1.1.3) (2026-10-10)
 
 
