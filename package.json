@@ -33,15 +33,15 @@
     "dotenv": "^18.0.10",
     "drizzle-orm": "^0.45.4",
     "express": "^5.3.0",
-    "node-cron": "^4.6.0",
-    "sharp": "^0.35.5"
+    "node-cron": "^4.6.2",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "eslint": "^10.17.0",
     "globals": "^17.15.1",
     "jest": "^30.5.2",
-    "nock": "^15.0.5",
+    "nock": "^15.0.7",
     "nodemon": "^3.1.14",
     "supertest": "^7.3.2"
   },
