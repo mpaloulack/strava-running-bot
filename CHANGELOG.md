@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.1.5](https://github.com/mpaloulack/strava-running-bot/compare/v1.1.4...v1.1.5) (2026-12-27)
+
+
+### Bug Fixes
+
+* **deps:** update discord.js, @babel/parser and other dependencies ([#103](https://github.com/mpaloulack/strava-running-bot/issues/103)) ([0743df1](https://github.com/mpaloulack/strava-running-bot/commit/0743df1bbeb37e104c6c46bc73b78569de414bee))
+* **deps:** update patch-level dependencies ([#118](https://github.com/mpaloulack/strava-running-bot/issues/118)) ([81416f0](https://github.com/mpaloulack/strava-running-bot/commit/81416f0a0417be1c68fc38bb9877d2429551fe24))
+
 ## [1.1.4](https://github.com/mpaloulack/strava-running-bot/compare/v1.1.3...v1.1.4) (2026-12-27)
 
 
