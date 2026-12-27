@@ -1,7 +1,7 @@
 const os = require('node:os');
 const path = require('node:path');
 const fs = require('node:fs/promises');
-const nock = require('nock');
+const { default: nock } = require('nock');
 
 const TEST_USER_AGENT = 'strava-running-bot-test/1.0 (+https://example.test)';
 const TEST_TILE_URL = 'https://tile.example.test/{z}/{x}/{y}.png';

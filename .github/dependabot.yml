@@ -19,7 +19,7 @@ updates:
     # Commit message configuration
     commit-message:
       prefix: "deps"
-      prefix-development: "deps-dev"
+      prefix-development: "deps"
       include: "scope"
     # Group patch updates together
     groups:
