@@ -153,7 +153,19 @@ describe('ActivityFormatter', () => {
     });
   });
 
+  describe('formatDuration', () => {
+    it.each([[49320, '13h42'], [3600, '1h00'], [3599, '1h00'], [2700, '45min'], [0, '0min']])(
+      'should format %i seconds as %s', (seconds, expected) => {
+        expect(ActivityFormatter.formatDuration(seconds)).toBe(expected);
+      }
+    );
+  });
+
   describe('formatPace', () => {
+    it('should carry rounded seconds into the minutes', () => {
+      expect(ActivityFormatter.formatPace(1000, 359.7)).toBe('6:00/km');
+    });
+
     it('should calculate pace correctly', () => {
       const pace = ActivityFormatter.formatPace(5000, 1800); // 5km in 30 minutes
       expect(pace).toBe('6:00/km');

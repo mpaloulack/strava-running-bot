@@ -3,6 +3,11 @@ const { EmbedBuilder, AttachmentBuilder } = require('discord.js');
 const ActivityFormatter = require('./ActivityFormatter');
 const MapRenderer = require('../maps/MapRenderer');
 
+// Discord caps descriptions at 4096 characters; keep room for "…and N more".
+const LEADERBOARD_ROWS_BUDGET = 4050;
+
+const formatMetres = (metres) => `${Math.round(metres).toLocaleString('en-US')} m`;
+
 /**
  * Shared utility for creating Discord embeds for activities
  */
@@ -258,10 +263,29 @@ class ActivityEmbedBuilder {
   }
 
   /**
+   * Second line of a leaderboard row. Metrics we don't have are left out.
+   * @param {Object} entry - Leaderboard entry
+   * @returns {string} Stats joined by separators, empty when none is available
+   */
+  static _leaderboardStats({ totalMovingTimeS, timedDistanceM, totalElevationM, avgHrPercent }) {
+    const stats = [];
+    if (totalMovingTimeS && timedDistanceM) {
+      stats.push(
+        `⏱️ ${ActivityFormatter.formatDuration(totalMovingTimeS)}`,
+        `⚡ ${ActivityFormatter.formatPace(timedDistanceM, totalMovingTimeS)}`
+      );
+    }
+    if (Number.isFinite(totalElevationM)) stats.push(`⛰️ ${formatMetres(totalElevationM)}`);
+    if (Number.isFinite(avgHrPercent)) stats.push(`❤️ ${Math.round(avgHrPercent)}%`);
+    return stats.join(' · ');
+  }
+
+  /**
    * Build an embed listing members ranked by total run distance for a month.
    * Rows go into the description (4096-char budget) rather than a single field
-   * (1024-char limit) so the embed scales past ~15 runners without truncation.
-   * @param {{year: number, month: number, entries: Array<{memberName: string, totalDistanceM: number, activityCount: number}>}} data
+   * (1024-char limit) so the embed scales to a few dozen runners; rows past
+   * the budget are replaced by an "and N more" line.
+   * @param {{year: number, month: number, entries: Array<Object>}} data - Result of LeaderboardManager.getMonthlyLeaderboard
    * @returns {EmbedBuilder}
    */
   static buildMonthlyLeaderboardEmbed({ year, month, entries }) {
@@ -283,15 +307,29 @@ class ActivityEmbedBuilder {
     const lines = entries.map((entry, i) => {
       const km = (entry.totalDistanceM / 1000).toFixed(2);
       const runs = `${entry.activityCount} run${entry.activityCount === 1 ? '' : 's'}`;
-      return `${medal(i)} ${entry.memberName} — **${km} km** · ${runs}`;
+      const stats = ActivityEmbedBuilder._leaderboardStats(entry);
+      // Discord trims ordinary leading spaces, hence the em spaces.
+      return `${medal(i)} ${entry.memberName} — **${km} km** · ${runs}${stats ? `\n\u2003\u2003${stats}` : ''}`;
     });
 
-    embed.setDescription(`Total kilometres run in **${monthLabel}**\n\n${lines.join('\n')}`);
+    let description = `Total kilometres run in **${monthLabel}**\n`;
+    let shown = 0;
+    for (const line of lines) {
+      if (description.length + line.length + 1 > LEADERBOARD_ROWS_BUDGET) break;
+      description += `\n${line}`;
+      shown++;
+    }
+    if (shown < lines.length) description += `\n…and ${lines.length - shown} more`;
+    embed.setDescription(description);
 
-    const totalKm = entries.reduce((s, e) => s + e.totalDistanceM, 0) / 1000;
-    embed.setFooter({
-      text: `${entries.length} runner${entries.length === 1 ? '' : 's'} · ${totalKm.toFixed(2)} km total`,
-    });
+    const sum = (key) => entries.reduce((total, e) => total + (e[key] || 0), 0);
+    const footer = [
+      `${entries.length} runner${entries.length === 1 ? '' : 's'}`,
+      `${(sum('totalDistanceM') / 1000).toFixed(2)} km total`,
+    ];
+    if (sum('totalMovingTimeS') > 0) footer.push(ActivityFormatter.formatDuration(sum('totalMovingTimeS')));
+    if (sum('totalElevationM') > 0) footer.push(`${formatMetres(sum('totalElevationM'))} D+`);
+    embed.setFooter({ text: footer.join(' · ') });
 
     return embed;
   }

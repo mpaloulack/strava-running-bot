@@ -2,6 +2,12 @@ const databaseManager = require('../database/DatabaseManager');
 const logger = require('../utils/Logger');
 const { LEADERBOARD_RUN_TYPES } = require('../constants');
 
+// Below this share of running time with heart-rate data, a monthly average says
+// more about which runs had a sensor than about the month.
+const MIN_HR_TIME_COVERAGE = 0.5;
+
+const toNumberOrNull = (value) => (value === null || value === undefined ? null : Number(value));
+
 class LeaderboardManager {
   constructor() {
     this.databaseManager = databaseManager;
@@ -20,8 +26,17 @@ class LeaderboardManager {
     return { year: now.getUTCFullYear(), month: now.getUTCMonth() + 1 };
   }
 
+  // Time-weighted average heart rate as a percentage of the member's max, or
+  // null when no max is set or too little of the month has heart-rate data.
+  static averageHrPercent({ hrBeatsWeighted, hrTimeS, totalMovingTimeS, maxHr }) {
+    if (!maxHr || !hrTimeS || hrTimeS < totalMovingTimeS * MIN_HR_TIME_COVERAGE) return null;
+    return (hrBeatsWeighted / hrTimeS / maxHr) * 100;
+  }
+
   // Returns { year, month, startDate, endDate, entries: [...] }
-  // where each entry is { athleteId, totalDistanceM, activityCount, memberName },
+  // where each entry is { athleteId, totalDistanceM, activityCount,
+  // totalMovingTimeS, timedDistanceM, totalElevationM, avgHrPercent, memberName }
+  // (the four stats are null when unavailable),
   // sorted DESC by totalDistanceM (the DB query orders for us).
   async getMonthlyLeaderboard({ year, month, memberManager }) {
     const start = new Date(Date.UTC(year, month - 1, 1));
@@ -48,6 +63,10 @@ class LeaderboardManager {
         athleteId: row.athleteId,
         totalDistanceM: Number(row.totalDistanceM),
         activityCount: Number(row.activityCount),
+        totalMovingTimeS: toNumberOrNull(row.totalMovingTimeS),
+        timedDistanceM: toNumberOrNull(row.timedDistanceM),
+        totalElevationM: toNumberOrNull(row.totalElevationM),
+        avgHrPercent: LeaderboardManager.averageHrPercent(row),
         memberName,
       };
     }));

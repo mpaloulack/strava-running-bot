@@ -68,4 +68,56 @@ describe('ActivityEmbedBuilder.buildMonthlyLeaderboardEmbed', () => {
     });
     expect(embed.toJSON().description).toContain('December 2025');
   });
+
+  describe('stats line', () => {
+    const entry = (over = {}) => ({
+      athleteId: 1, memberName: 'Alice', totalDistanceM: 156320, activityCount: 12,
+      totalMovingTimeS: 49320, timedDistanceM: 156320, totalElevationM: 1240.4, avgHrPercent: 75.6,
+      ...over,
+    });
+    const build = (entries) =>
+      ActivityEmbedBuilder.buildMonthlyLeaderboardEmbed({ year: 2026, month: 3, entries }).toJSON();
+
+    it('shows time, pace, elevation and heart rate under the runner', () => {
+      expect(build([entry()]).description).toContain('⏱️ 13h42 · ⚡ 5:16/km · ⛰️ 1,240 m · ❤️ 76%');
+    });
+
+    it('omits the metrics that are missing', () => {
+      const { description } = build([entry({ avgHrPercent: null, totalElevationM: null })]);
+      expect(description).toContain('⏱️ 13h42 · ⚡ 5:16/km');
+      expect(description).not.toMatch(/⛰️|❤️/);
+    });
+
+    it('adds no second line when nothing is known', () => {
+      const { description } = build([entry({
+        totalMovingTimeS: null, timedDistanceM: null, totalElevationM: null, avgHrPercent: null,
+      })]);
+      expect(description.endsWith('12 runs')).toBe(true);
+    });
+
+    it('keeps a genuine zero elevation', () => {
+      expect(build([entry({ totalElevationM: 0 })]).description).toContain('⛰️ 0 m');
+    });
+
+    it('bases pace on timed distance only', () => {
+      const { description } = build([entry({ timedDistanceM: 10000, totalMovingTimeS: 3000 })]);
+      expect(description).toContain('5:00/km');
+    });
+
+    it('sums team time and elevation in the footer', () => {
+      expect(build([entry(), entry({ memberName: 'Bob' })]).footer.text)
+        .toBe('2 runners · 312.64 km total · 27h24 · 2,481 m D+');
+    });
+
+    it('stays within the embed limit and says how many runners were cut', () => {
+      const { description, footer } = build(
+        Array.from({ length: 80 }, (_, i) => entry({ memberName: `Runner ${i} ${'x'.repeat(25)}` }))
+      );
+      expect(description.length).toBeLessThanOrEqual(4096);
+      const shown = (description.match(/Runner \d+/g) || []).length;
+      expect(shown).toBeGreaterThan(20);
+      expect(description).toContain(`and ${80 - shown} more`);
+      expect(footer.text).toContain('80 runners');
+    });
+  });
 });

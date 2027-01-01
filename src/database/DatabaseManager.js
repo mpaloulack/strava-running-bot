@@ -527,6 +527,18 @@ class DatabaseManager {
     return result.length > 0;
   }
 
+  // Pass null to clear. Returns false when no such member exists.
+  async setMemberMaxHr(athleteId, maxHr) {
+    await this.ensureInitialized();
+
+    const result = await this.db.update(members)
+      .set({ max_hr: maxHr })
+      .where(eq(members.athlete_id, Number.parseInt(athleteId)))
+      .returning();
+
+    return result.length > 0;
+  }
+
   async removeMember(athleteId) {
     await this.ensureInitialized();
 
@@ -1055,7 +1067,11 @@ class DatabaseManager {
     return null;
   }
 
-  // Aggregate run distance per active member for a date window.
+  // Aggregate run stats per active member for a date window.
+  // SUM over no matching rows is NULL, so a metric that was never recorded
+  // stays distinguishable from a real zero. timedDistanceM and hrTimeS are the
+  // denominators for pace and heart rate: each covers only the runs that
+  // actually carry the data.
   // Date strings are compared lexicographically against `start_date_local`
   // (ISO 8601) — local-day boundaries match what the runner expects ("did
   // that 11pm run on March 31 count for March?").
@@ -1066,6 +1082,12 @@ class DatabaseManager {
       athleteId: activities.member_athlete_id,
       totalDistanceM: sql`SUM(${activities.distance})`.as('totalDistanceM'),
       activityCount: sql`COUNT(*)`.as('activityCount'),
+      totalMovingTimeS: sql`SUM(CASE WHEN ${activities.moving_time} > 0 THEN ${activities.moving_time} END)`.as('totalMovingTimeS'),
+      timedDistanceM: sql`SUM(CASE WHEN ${activities.moving_time} > 0 THEN ${activities.distance} END)`.as('timedDistanceM'),
+      totalElevationM: sql`SUM(${activities.total_elevation_gain})`.as('totalElevationM'),
+      hrTimeS: sql`SUM(CASE WHEN ${activities.average_heartrate} > 0 AND ${activities.moving_time} > 0 THEN ${activities.moving_time} END)`.as('hrTimeS'),
+      hrBeatsWeighted: sql`SUM(CASE WHEN ${activities.average_heartrate} > 0 AND ${activities.moving_time} > 0 THEN ${activities.average_heartrate} * ${activities.moving_time} END)`.as('hrBeatsWeighted'),
+      maxHr: members.max_hr,
     })
       .from(activities)
       .innerJoin(members, eq(members.athlete_id, activities.member_athlete_id))
@@ -1136,6 +1158,7 @@ class DatabaseManager {
       athleteId: member.athlete_id,
       isActive: Boolean(member.is_active),
       provider: member.provider || 'strava',
+      maxHr: member.max_hr ?? null,
       registeredAt: member.registered_at || member.created_at,
       lastTokenRefresh: member.updated_at,
       

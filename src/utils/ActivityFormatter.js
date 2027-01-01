@@ -78,6 +78,19 @@ class ActivityFormatter {
   }
 
   /**
+   * Format a long duration to the minute
+   * @param {number} timeInSeconds - Time in seconds
+   * @returns {string} Formatted duration (e.g. 13h42 or 45min)
+   */
+  static formatDuration(timeInSeconds) {
+    const totalMinutes = Math.round(timeInSeconds / 60);
+    const hours = Math.floor(totalMinutes / 60);
+    const minutes = totalMinutes % 60;
+
+    return hours > 0 ? `${hours}h${minutes.toString().padStart(2, '0')}` : `${minutes}min`;
+  }
+
+  /**
    * Format pace from distance and time
    * @param {number} distanceInMeters - Distance in meters
    * @param {number} timeInSeconds - Time in seconds
@@ -87,10 +100,11 @@ class ActivityFormatter {
     if (distanceInMeters === 0) return 'N/A';
     
     const kmDistance = distanceInMeters / 1000;
-    const paceInSecondsPerKm = timeInSeconds / kmDistance;
+    // Round before splitting, otherwise 5:59.7 renders as "5:60".
+    const paceInSecondsPerKm = Math.round(timeInSeconds / kmDistance);
     
     const minutes = Math.floor(paceInSecondsPerKm / 60);
-    const seconds = Math.round(paceInSecondsPerKm % 60);
+    const seconds = paceInSecondsPerKm % 60;
     
     return `${minutes}:${seconds.toString().padStart(2, '0')}/km`;
   }
