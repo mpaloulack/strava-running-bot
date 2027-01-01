@@ -2,6 +2,7 @@
 // We mock the heavy collaborators so this stays a pure unit test.
 jest.mock('../../src/utils/EmbedBuilder', () => ({
   buildMonthlyLeaderboardEmbed: jest.fn(() => ({ __mockEmbed: true })),
+  buildYearlyLeaderboardEmbed: jest.fn(() => ({ __mockYearEmbed: true })),
 }));
 
 jest.mock('../../src/managers/LeaderboardManager', () => {
@@ -81,6 +82,29 @@ describe('DiscordCommands - /leaderboard', () => {
     expect(commands.leaderboardManager.getMonthlyLeaderboard).toHaveBeenCalledWith({
       year: 2026, month: 4, memberManager: mockActivityProcessor.memberManager,
     });
+  });
+
+  test.each([['current_year', 2026], ['previous_year', 2025]])(
+    'shows the yearly leaderboard for "%s"', async (choice, year) => {
+      mockInteraction.options.getString.mockReturnValue(choice);
+      commands.leaderboardManager.getYearlyLeaderboard = jest.fn().mockResolvedValue({ year, entries: [] });
+
+      await commands.handleLeaderboardCommand(mockInteraction, mockInteraction.options);
+
+      expect(mockInteraction.options.getString).toHaveBeenCalledWith('period');
+      expect(commands.leaderboardManager.getYearlyLeaderboard).toHaveBeenCalledWith({
+        year, memberManager: mockActivityProcessor.memberManager,
+      });
+      expect(commands.leaderboardManager.getMonthlyLeaderboard).not.toHaveBeenCalled();
+      expect(mockInteraction.editReply).toHaveBeenCalledWith({ embeds: [{ __mockYearEmbed: true }] });
+    }
+  );
+
+  test('offers month and year periods', () => {
+    const json = commands.getCommands().find(c => c.name === 'leaderboard').toJSON();
+    expect(json.options[0].name).toBe('period');
+    expect(json.options[0].choices.map(c => c.value))
+      .toEqual(['current', 'previous', 'current_year', 'previous_year']);
   });
 
   test('replies with error message when the manager throws', async () => {

@@ -121,3 +121,25 @@ describe('ActivityEmbedBuilder.buildMonthlyLeaderboardEmbed', () => {
     });
   });
 });
+
+describe('ActivityEmbedBuilder.buildYearlyLeaderboardEmbed', () => {
+  it('labels the embed with the year and renders the same rows', () => {
+    const json = ActivityEmbedBuilder.buildYearlyLeaderboardEmbed({
+      year: 2026,
+      entries: [{
+        memberName: 'Alice', totalDistanceM: 1856320, activityCount: 212,
+        totalMovingTimeS: 590400, timedDistanceM: 1856320, totalElevationM: 15240, avgHrPercent: 75,
+      }],
+    }).toJSON();
+
+    expect(json.title).toBe('🏆 Yearly Running Leaderboard');
+    expect(json.description).toContain('run in **2026**');
+    expect(json.description).toContain('**1856.32 km** · 212 runs');
+    expect(json.description).toContain('⏱️ 164h00 · ⚡ 5:18/km · ⛰️ 15,240 m · ❤️ 75%');
+  });
+
+  it('renders the empty state for a year without runs', () => {
+    const json = ActivityEmbedBuilder.buildYearlyLeaderboardEmbed({ year: 2027, entries: [] }).toJSON();
+    expect(json.description).toMatch(/2027[\s\S]*No running activities/);
+  });
+});

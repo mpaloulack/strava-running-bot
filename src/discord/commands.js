@@ -517,18 +517,20 @@ class DiscordCommands {
             .setRequired(false)
         ),
 
-      // Monthly running leaderboard (km per team member)
+      // Running leaderboard for a month or a year (km per team member)
       new SlashCommandBuilder()
         .setName('leaderboard')
-        .setDescription('Show running kilometres ranking for a month')
+        .setDescription('Show running kilometres ranking for a month or a year')
         .addStringOption(option =>
           option
-            .setName('month')
-            .setDescription('Which month to show (defaults to current)')
+            .setName('period')
+            .setDescription('Which period to show (defaults to current month)')
             .setRequired(false)
             .addChoices(
               { name: 'Current month', value: 'current' },
-              { name: 'Previous month', value: 'previous' }
+              { name: 'Previous month', value: 'previous' },
+              { name: 'Current year', value: 'current_year' },
+              { name: 'Previous year', value: 'previous_year' }
             )
         ),
 
@@ -1933,9 +1935,9 @@ class DiscordCommands {
         inline: false,
       },
       {
-        name: '🏆 5. Classement mensuel',
+        name: '🏆 5. Classement',
         value:
-          '`/leaderboard` — Classement de l\'équipe par kilomètres courus ce mois-ci.\n`/leaderboard month:previous` — Classement du mois précédent.\n`/maxhr set bpm:<fcm>` — Renseigne ta FC max pour afficher ton % de FCM moyen dans le classement (`/maxhr clear` pour le masquer).\n\nLe bot publie automatiquement le classement du mois écoulé le 1er de chaque mois.',
+          '`/leaderboard` — Classement de l\'équipe par kilomètres courus ce mois-ci.\n`/leaderboard period:<période>` — Mois précédent, année en cours ou année précédente.\n`/maxhr set bpm:<fcm>` — Renseigne ta FC max pour afficher ton % de FCM moyen dans le classement (`/maxhr clear` pour le masquer).\n\nLe bot publie automatiquement le classement du mois écoulé le 1er de chaque mois.',
         inline: false,
       },
     ];
@@ -2764,18 +2766,23 @@ class DiscordCommands {
     await interaction.deferReply();
 
     try {
-      const choice = options.getString('month') ?? 'current';
-      const period = choice === 'previous'
-        ? LeaderboardManager.getPreviousMonth()
-        : LeaderboardManager.getCurrentMonth();
+      const choice = options.getString('period') ?? 'current';
+      const { memberManager } = this.activityProcessor;
 
-      const result = await this.leaderboardManager.getMonthlyLeaderboard({
-        year: period.year,
-        month: period.month,
-        memberManager: this.activityProcessor.memberManager,
-      });
-
-      const embed = ActivityEmbedBuilder.buildMonthlyLeaderboardEmbed(result);
+      let result;
+      let embed;
+      if (choice === 'current_year' || choice === 'previous_year') {
+        const currentYear = LeaderboardManager.getCurrentMonth().year;
+        const year = choice === 'previous_year' ? currentYear - 1 : currentYear;
+        result = await this.leaderboardManager.getYearlyLeaderboard({ year, memberManager });
+        embed = ActivityEmbedBuilder.buildYearlyLeaderboardEmbed(result);
+      } else {
+        const { year, month } = choice === 'previous'
+          ? LeaderboardManager.getPreviousMonth()
+          : LeaderboardManager.getCurrentMonth();
+        result = await this.leaderboardManager.getMonthlyLeaderboard({ year, month, memberManager });
+        embed = ActivityEmbedBuilder.buildMonthlyLeaderboardEmbed(result);
+      }
       await interaction.editReply({ embeds: [embed] });
 
       logger.discord.info('Leaderboard rendered', {
