@@ -30,6 +30,10 @@ This document outlines how the Strava Running Bot complies with Strava's API ter
 - **Basic athlete information** (name, profile picture)
 - **OAuth tokens** (encrypted and stored securely)
 
+- **Average heart rate**, when the activity has it. Activity posts show it in bpm. The monthly
+  leaderboard shows it only as a % of max, and only for members who entered their max heart rate with `/maxhr set`
+  (`/maxhr clear` removes it)
+
 ### What We DON'T Access
 
 - ❌ Private activities

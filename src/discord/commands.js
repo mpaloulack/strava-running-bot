@@ -17,6 +17,9 @@ const DateUtils = require('../utils/DateUtils');
 const CONNECTIONS_CHUNK_SIZE = 25;
 const CONNECTIONS_PROBE_CONCURRENCY = 3;
 
+// Plausible range for a human max heart rate, enforced by Discord on input.
+const MAX_HR_BPM = { MIN: 120, MAX: 230 };
+
 function findClosestPBCategory(distanceM) {
   let closest = null;
   let minDiff = Infinity;
@@ -528,6 +531,34 @@ class DiscordCommands {
               { name: 'Previous month', value: 'previous' }
             )
         ),
+
+      // Max heart rate — self-service, feeds the leaderboard's heart-rate figure
+      new SlashCommandBuilder()
+        .setName('maxhr')
+        .setDescription('Manage your max heart rate, used for the leaderboard')
+        .addSubcommand(subcommand =>
+          subcommand
+            .setName('set')
+            .setDescription('Set your max heart rate (shows your average % of max to the team)')
+            .addIntegerOption(option =>
+              option
+                .setName('bpm')
+                .setDescription('Your max heart rate in bpm')
+                .setRequired(true)
+                .setMinValue(MAX_HR_BPM.MIN)
+                .setMaxValue(MAX_HR_BPM.MAX)
+            )
+        )
+        .addSubcommand(subcommand =>
+          subcommand
+            .setName('view')
+            .setDescription('Show your stored max heart rate')
+        )
+        .addSubcommand(subcommand =>
+          subcommand
+            .setName('clear')
+            .setDescription('Remove your max heart rate and hide heart rate on the leaderboard')
+        ),
     ];
   }
 
@@ -584,6 +615,9 @@ class DiscordCommands {
         break;
       case 'leaderboard':
         await this.handleLeaderboardCommand(interaction, options);
+        break;
+      case 'maxhr':
+        await this.handleMaxHrCommand(interaction, options);
         break;
       case 'help':
         await this.handleHelpCommand(interaction);
@@ -1901,7 +1935,7 @@ class DiscordCommands {
       {
         name: '🏆 5. Classement mensuel',
         value:
-          '`/leaderboard` — Classement de l\'équipe par kilomètres courus ce mois-ci.\n`/leaderboard month:previous` — Classement du mois précédent.\n\nLe bot publie automatiquement le classement du mois écoulé le 1er de chaque mois.',
+          '`/leaderboard` — Classement de l\'équipe par kilomètres courus ce mois-ci.\n`/leaderboard month:previous` — Classement du mois précédent.\n`/maxhr set bpm:<fcm>` — Renseigne ta FC max pour afficher ton % de FCM moyen dans le classement (`/maxhr clear` pour le masquer).\n\nLe bot publie automatiquement le classement du mois écoulé le 1er de chaque mois.',
         inline: false,
       },
     ];
@@ -2757,6 +2791,48 @@ class DiscordCommands {
         stack: error.stack
       });
       await interaction.editReply({ content: '❌ Failed to render leaderboard.' });
+    }
+  }
+
+  // === MAX HEART RATE COMMAND HANDLER ===
+
+  async handleMaxHrCommand(interaction, options) {
+    await interaction.deferReply({ ephemeral: true });
+
+    try {
+      const { memberManager } = this.activityProcessor;
+      const member = await memberManager.getMemberByDiscordId(interaction.user.id);
+      if (!member) {
+        await interaction.editReply({ content: '❌ You\'re not registered. Use `/register` first.' });
+        return;
+      }
+
+      const subcommand = options.getSubcommand();
+      if (subcommand === 'view') {
+        await interaction.editReply({
+          content: member.maxHr
+            ? `❤️ Your max heart rate is set to **${member.maxHr} bpm**.`
+            : '📭 No max heart rate set. Use `/maxhr set` to add it.',
+        });
+        return;
+      }
+
+      const maxHr = subcommand === 'set' ? options.getInteger('bpm') : null;
+      if (!await memberManager.setMaxHr(member.athleteId, maxHr)) {
+        throw new Error('No member row updated');
+      }
+
+      await interaction.editReply({
+        content: maxHr
+          ? `✅ Max heart rate set to **${maxHr} bpm**. The leaderboard will show your average % of max to the team; use \`/maxhr clear\` to hide it.`
+          : '✅ Max heart rate removed. The leaderboard no longer shows your heart rate.',
+      });
+    } catch (error) {
+      logger.discord.error('Error handling max heart rate', {
+        user: interaction.user.tag,
+        error: error.message,
+      });
+      await interaction.editReply({ content: '❌ Failed to update or read your max heart rate.' });
     }
   }
 

@@ -96,9 +96,12 @@ describe('LeaderboardManager', () => {
 
       const result = await manager.getMonthlyLeaderboard({ year: 2026, month: 3, memberManager });
 
+      const noStats = {
+        totalMovingTimeS: null, timedDistanceM: null, totalElevationM: null, avgHrPercent: null,
+      };
       expect(result.entries).toEqual([
-        { athleteId: 111, totalDistanceM: 50000, activityCount: 5, memberName: 'Alice' },
-        { athleteId: 222, totalDistanceM: 30000, activityCount: 3, memberName: 'Bob Y' },
+        { athleteId: 111, totalDistanceM: 50000, activityCount: 5, memberName: 'Alice', ...noStats },
+        { athleteId: 222, totalDistanceM: 30000, activityCount: 3, memberName: 'Bob Y', ...noStats },
       ]);
       expect(result.year).toBe(2026);
       expect(result.month).toBe(3);
@@ -152,6 +155,55 @@ describe('LeaderboardManager', () => {
       expect(result.entries[0].totalDistanceM).toBe(50000.5);
       expect(typeof result.entries[0].activityCount).toBe('number');
       expect(result.entries[0].activityCount).toBe(5);
+    });
+
+    describe('run stats', () => {
+      const entryFor = async (row) => {
+        databaseManager.getMonthlyRunTotals.mockResolvedValue([
+          { athleteId: 1, totalDistanceM: 30000, activityCount: 3, ...row },
+        ]);
+        memberManager.getMemberByAthleteId.mockResolvedValueOnce(null);
+        const result = await manager.getMonthlyLeaderboard({ year: 2026, month: 3, memberManager });
+        return result.entries[0];
+      };
+
+      it('passes time and elevation through as numbers', async () => {
+        expect(await entryFor({
+          totalMovingTimeS: '9000', timedDistanceM: '30000', totalElevationM: '412.5',
+        })).toMatchObject({ totalMovingTimeS: 9000, timedDistanceM: 30000, totalElevationM: 412.5 });
+      });
+
+      it('keeps missing metrics null instead of coercing them to 0', async () => {
+        expect(await entryFor({
+          totalMovingTimeS: null, timedDistanceM: null, totalElevationM: null,
+        })).toMatchObject({
+          totalMovingTimeS: null, timedDistanceM: null, totalElevationM: null, avgHrPercent: null,
+        });
+      });
+
+      it('computes average heart rate as a percentage of max', async () => {
+        const entry = await entryFor({
+          totalMovingTimeS: 1000, hrTimeS: 1000, hrBeatsWeighted: 147000, maxHr: 196,
+        });
+        expect(entry.avgHrPercent).toBe(75);
+      });
+
+      it('hides heart rate when the member has not set a max', async () => {
+        const entry = await entryFor({
+          totalMovingTimeS: 1000, hrTimeS: 1000, hrBeatsWeighted: 147000, maxHr: null,
+        });
+        expect(entry.avgHrPercent).toBeNull();
+      });
+
+      it.each([[500, 75], [499, null]])(
+        'needs heart rate on at least half the running time (%i of 1000 s)',
+        async (hrTimeS, expected) => {
+          const entry = await entryFor({
+            totalMovingTimeS: 1000, hrTimeS, hrBeatsWeighted: hrTimeS * 147, maxHr: 196,
+          });
+          expect(entry.avgHrPercent).toBe(expected);
+        }
+      );
     });
   });
 });

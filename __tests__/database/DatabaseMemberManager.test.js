@@ -23,6 +23,7 @@ const mockDatabaseManager = {
   deactivateMember: jest.fn(),
   reactivateMember: jest.fn(),
   removeMember: jest.fn(),
+  setMemberMaxHr: jest.fn(),
   updateTokens: jest.fn(),
   clearProviderTokens: jest.fn(),
   getStats: jest.fn(),
@@ -363,6 +364,15 @@ describe('DatabaseMemberManager', () => {
       const result = await memberManager.reactivateMember(99999);
 
       expect(result).toBe(false);
+    });
+  });
+
+  describe('setMaxHr', () => {
+    it('should delegate to the database manager', async () => {
+      mockDatabaseManager.setMemberMaxHr.mockResolvedValue(true);
+
+      expect(await memberManager.setMaxHr(12345, 190)).toBe(true);
+      expect(mockDatabaseManager.setMemberMaxHr).toHaveBeenCalledWith(12345, 190);
     });
   });
 

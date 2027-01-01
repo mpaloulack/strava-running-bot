@@ -1424,6 +1424,7 @@ describe('DatabaseManager', () => {
         discordUserId: '999',
         athlete: { firstname: 'Test' },
         athleteId: 12345,
+        maxHr: null,
         isActive: false,
         provider: 'strava',
         registeredAt: undefined,

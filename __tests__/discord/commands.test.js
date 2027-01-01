@@ -389,7 +389,7 @@ describe('DiscordCommands', () => {
     it('should return array of slash commands', () => {
       const commands = discordCommands.getCommands();
 
-      expect(commands).toHaveLength(13); // members, register, disconnect, botstatus, last, race, teamraces, settings, scheduler, pb, help, sync, leaderboard
+      expect(commands).toHaveLength(14); // members, register, disconnect, botstatus, last, race, teamraces, settings, scheduler, pb, help, sync, leaderboard, maxhr
       expect(commands.every(cmd => cmd instanceof SlashCommandBuilder)).toBe(true);
     });
 

@@ -24,6 +24,9 @@ const members = sqliteTable('members', {
 
   // Activity provider: 'strava' (OAuth tokens) or 'intervals' (intervals.icu API key)
   provider: text('provider').notNull().default('strava'),
+
+  // Self-reported max heart rate in bpm (/maxhr). NULL = not set, no HR shown.
+  max_hr: integer('max_hr'),
 });
 
 // Indexes for members table

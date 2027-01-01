@@ -102,6 +102,11 @@ class DatabaseMemberManager {
     return await this.databaseManager.reactivateMember(athleteId);
   }
 
+  async setMaxHr(athleteId, maxHr) {
+    await this.ensureInitialized();
+    return await this.databaseManager.setMemberMaxHr(athleteId, maxHr);
+  }
+
   async removeMember(athleteId) {
     await this.ensureInitialized();
     return await this.databaseManager.removeMember(athleteId);
