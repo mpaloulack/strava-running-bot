@@ -39,8 +39,29 @@ class LeaderboardManager {
   // (the four stats are null when unavailable),
   // sorted DESC by totalDistanceM (the DB query orders for us).
   async getMonthlyLeaderboard({ year, month, memberManager }) {
-    const start = new Date(Date.UTC(year, month - 1, 1));
-    const end = new Date(Date.UTC(year, month, 1));
+    const window = await this._rankWindow({
+      label: 'monthly',
+      period: { year, month },
+      start: new Date(Date.UTC(year, month - 1, 1)),
+      end: new Date(Date.UTC(year, month, 1)),
+      memberManager,
+    });
+    return { year, month, ...window };
+  }
+
+  // Same shape as getMonthlyLeaderboard, without `month`.
+  async getYearlyLeaderboard({ year, memberManager }) {
+    const window = await this._rankWindow({
+      label: 'yearly',
+      period: { year },
+      start: new Date(Date.UTC(year, 0, 1)),
+      end: new Date(Date.UTC(year + 1, 0, 1)),
+      memberManager,
+    });
+    return { year, ...window };
+  }
+
+  async _rankWindow({ label, period, start, end, memberManager }) {
     const startDate = start.toISOString();
     const endDate = end.toISOString();
 
@@ -48,8 +69,8 @@ class LeaderboardManager {
     try {
       rows = await this.databaseManager.getMonthlyRunTotals(startDate, endDate, LEADERBOARD_RUN_TYPES);
     } catch (error) {
-      logger.database.error('Failed to query monthly leaderboard totals', {
-        year, month, error: error.message,
+      logger.database.error(`Failed to query ${label} leaderboard totals`, {
+        ...period, error: error.message,
       });
       throw error;
     }
@@ -71,7 +92,7 @@ class LeaderboardManager {
       };
     }));
 
-    return { year, month, startDate, endDate, entries };
+    return { startDate, endDate, entries };
   }
 }
 

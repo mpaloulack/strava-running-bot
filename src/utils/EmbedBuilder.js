@@ -281,25 +281,44 @@ class ActivityEmbedBuilder {
   }
 
   /**
-   * Build an embed listing members ranked by total run distance for a month.
-   * Rows go into the description (4096-char budget) rather than a single field
-   * (1024-char limit) so the embed scales to a few dozen runners; rows past
-   * the budget are replaced by an "and N more" line.
+   * Build the leaderboard embed for a month.
    * @param {{year: number, month: number, entries: Array<Object>}} data - Result of LeaderboardManager.getMonthlyLeaderboard
    * @returns {EmbedBuilder}
    */
   static buildMonthlyLeaderboardEmbed({ year, month, entries }) {
-    const monthLabel = new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-US', {
+    const periodLabel = new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-US', {
       month: 'long', year: 'numeric', timeZone: 'UTC',
     });
+    return ActivityEmbedBuilder._buildLeaderboardEmbed('🏆 Monthly Running Leaderboard', periodLabel, entries);
+  }
 
+  /**
+   * Build the leaderboard embed for a calendar year.
+   * @param {{year: number, entries: Array<Object>}} data - Result of LeaderboardManager.getYearlyLeaderboard
+   * @returns {EmbedBuilder}
+   */
+  static buildYearlyLeaderboardEmbed({ year, entries }) {
+    return ActivityEmbedBuilder._buildLeaderboardEmbed('🏆 Yearly Running Leaderboard', String(year), entries);
+  }
+
+  /**
+   * Build an embed listing members ranked by total run distance.
+   * Rows go into the description (4096-char budget) rather than a single field
+   * (1024-char limit) so the embed scales to a few dozen runners; rows past
+   * the budget are replaced by an "and N more" line.
+   * @param {string} title - Embed title
+   * @param {string} periodLabel - Human-readable period, e.g. "March 2026"
+   * @param {Array<Object>} entries - Leaderboard entries, already ranked
+   * @returns {EmbedBuilder}
+   */
+  static _buildLeaderboardEmbed(title, periodLabel, entries) {
     const embed = new EmbedBuilder()
-      .setTitle('🏆 Monthly Running Leaderboard')
+      .setTitle(title)
       .setColor('#D4AF37')
       .setTimestamp();
 
     if (!entries || entries.length === 0) {
-      embed.setDescription(`Total kilometres run in **${monthLabel}**\n\n📭 No running activities recorded for any team member.`);
+      embed.setDescription(`Total kilometres run in **${periodLabel}**\n\n📭 No running activities recorded for any team member.`);
       return embed;
     }
 
@@ -312,7 +331,7 @@ class ActivityEmbedBuilder {
       return `${medal(i)} ${entry.memberName} — **${km} km** · ${runs}${stats ? `\n\u2003\u2003${stats}` : ''}`;
     });
 
-    let description = `Total kilometres run in **${monthLabel}**\n`;
+    let description = `Total kilometres run in **${periodLabel}**\n`;
     let shown = 0;
     for (const line of lines) {
       if (description.length + line.length + 1 > LEADERBOARD_ROWS_BUDGET) break;

@@ -62,6 +62,35 @@ describe('LeaderboardManager', () => {
     });
   });
 
+  describe('getYearlyLeaderboard', () => {
+    it('queries the whole calendar year and returns no month', async () => {
+      databaseManager.getMonthlyRunTotals.mockResolvedValue([
+        { athleteId: 111, totalDistanceM: 1500000, activityCount: 150 },
+      ]);
+      memberManager.getMemberByAthleteId.mockResolvedValueOnce({ discordUser: { displayName: 'Alice' } });
+
+      const result = await manager.getYearlyLeaderboard({ year: 2026, memberManager });
+
+      const [startDate, endDate] = databaseManager.getMonthlyRunTotals.mock.calls.at(-1);
+      expect(startDate).toBe('2026-01-01T00:00:00.000Z');
+      expect(endDate).toBe('2027-01-01T00:00:00.000Z');
+      expect(result).toMatchObject({ year: 2026, startDate, endDate });
+      expect(result).not.toHaveProperty('month');
+      expect(result.entries[0]).toMatchObject({ memberName: 'Alice', totalDistanceM: 1500000 });
+    });
+
+    it('logs and rethrows when the database query fails', async () => {
+      databaseManager.getMonthlyRunTotals.mockRejectedValueOnce(new Error('connection lost'));
+      const logger = require('../../src/utils/Logger');
+
+      await expect(manager.getYearlyLeaderboard({ year: 2026, memberManager })).rejects.toThrow('connection lost');
+      expect(logger.database.error).toHaveBeenCalledWith(
+        'Failed to query yearly leaderboard totals',
+        expect.objectContaining({ year: 2026, error: 'connection lost' })
+      );
+    });
+  });
+
   describe('getMonthlyLeaderboard', () => {
     it('queries the right date window (UTC month boundaries) and run types', async () => {
       databaseManager.getMonthlyRunTotals.mockResolvedValue([]);

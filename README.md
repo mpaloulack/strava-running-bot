@@ -306,7 +306,7 @@ node utils/setup.js validate-webhook
 | `/sync` | Sync recent Strava activities and update Personal Bests | `/sync` or `/sync from: 2025-01-01` |
 | `/pb check` | View your personal bests (or another member's) | `/pb check` or `/pb check member: @user` |
 | `/pb add` | Manually add PBs from a specific Strava activity | `/pb add activity_url: https://www.strava.com/activities/123456` |
-| `/leaderboard` | Monthly ranking by distance, with time, pace, elevation and % of max HR | `/leaderboard` or `/leaderboard month: Previous month` |
+| `/leaderboard` | Monthly or yearly ranking by distance, with time, pace, elevation and % of max HR | `/leaderboard` or `/leaderboard period: Previous year` |
 | `/maxhr` | Set, view or clear your max heart rate (opt-in for the leaderboard's HR figure) | `/maxhr set bpm: 190`, `/maxhr view`, `/maxhr clear` |
 
 ### Race Management Commands
@@ -444,7 +444,7 @@ strava-running-bot/
 │   │   └── commands.js               # Slash command handlers
 │   ├── managers/
 │   │   ├── ActivityQueue.js          # Delayed activity post queue
-│   │   ├── LeaderboardManager.js     # Monthly running-km leaderboard
+│   │   ├── LeaderboardManager.js     # Monthly/yearly running-km leaderboard
 │   │   ├── MemberManager.js          # Team member management
 │   │   ├── PBManager.js              # Personal Best tracking & sync
 │   │   ├── RaceManager.js            # Race management system
@@ -600,12 +600,12 @@ Key/value store used internally for sync checkpoints (e.g. cursor timestamps for
 
 #### **LeaderboardManager**
 
-- Aggregates the cached `activities` table by member for a calendar month
+- Aggregates the cached `activities` table by member for a calendar month or year
 - Filters to running types (`Run`, `TrailRun`, `VirtualRun`) and active members only
 - Uses `start_date_local` so a 11pm March 31 run counts in March, not April UTC
 - Ranks by distance; also shows moving time, pace (total time / total distance) and elevation gain
 - Shows the time-weighted average % of max heart rate for members who set `/maxhr` and have heart-rate data on at least half their running time
-- Surfaced via `/leaderboard` (current or previous month) and the monthly cron job
+- Surfaced via `/leaderboard` (current or previous month or year) and the monthly cron job
 #### **DatabaseManager**
 
 - SQLite database with automatic migrations
