@@ -51,6 +51,7 @@ describe('DiscordCommands - /leaderboard', () => {
       commandName: 'leaderboard',
       options: {
         getString: jest.fn(),
+        getInteger: jest.fn().mockReturnValue(null),
       },
       user: { tag: 'tester#0' },
       deferReply: jest.fn().mockResolvedValue(undefined),
@@ -100,11 +101,41 @@ describe('DiscordCommands - /leaderboard', () => {
     }
   );
 
+  test('shows a specific year, taking precedence over period', async () => {
+    mockInteraction.options.getString.mockReturnValue('previous');
+    mockInteraction.options.getInteger.mockReturnValue(2024);
+    commands.leaderboardManager.getYearlyLeaderboard = jest.fn().mockResolvedValue({ year: 2024, entries: [] });
+
+    await commands.handleLeaderboardCommand(mockInteraction, mockInteraction.options);
+
+    expect(mockInteraction.options.getInteger).toHaveBeenCalledWith('year');
+    expect(commands.leaderboardManager.getYearlyLeaderboard).toHaveBeenCalledWith({
+      year: 2024, memberManager: mockActivityProcessor.memberManager,
+    });
+    expect(commands.leaderboardManager.getMonthlyLeaderboard).not.toHaveBeenCalled();
+  });
+
+  test('accepts the current year but rejects a future one', async () => {
+    commands.leaderboardManager.getYearlyLeaderboard = jest.fn().mockResolvedValue({ year: 2026, entries: [] });
+
+    mockInteraction.options.getInteger.mockReturnValue(2026);
+    await commands.handleLeaderboardCommand(mockInteraction, mockInteraction.options);
+    expect(commands.leaderboardManager.getYearlyLeaderboard).toHaveBeenCalledTimes(1);
+
+    mockInteraction.options.getInteger.mockReturnValue(2027);
+    await commands.handleLeaderboardCommand(mockInteraction, mockInteraction.options);
+    expect(commands.leaderboardManager.getYearlyLeaderboard).toHaveBeenCalledTimes(1);
+    expect(mockInteraction.editReply).toHaveBeenLastCalledWith({
+      content: expect.stringContaining('future'),
+    });
+  });
+
   test('offers month and year periods', () => {
     const json = commands.getCommands().find(c => c.name === 'leaderboard').toJSON();
     expect(json.options[0].name).toBe('period');
     expect(json.options[0].choices.map(c => c.value))
       .toEqual(['current', 'previous', 'current_year', 'previous_year']);
+    expect(json.options[1]).toMatchObject({ name: 'year', required: false, min_value: 2000 });
   });
 
   test('replies with error message when the manager throws', async () => {

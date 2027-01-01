@@ -20,6 +20,9 @@ const CONNECTIONS_PROBE_CONCURRENCY = 3;
 // Plausible range for a human max heart rate, enforced by Discord on input.
 const MAX_HR_BPM = { MIN: 120, MAX: 230 };
 
+// Only there to catch typos such as 202 or 26.
+const LEADERBOARD_MIN_YEAR = 2000;
+
 function findClosestPBCategory(distanceM) {
   let closest = null;
   let minDiff = Infinity;
@@ -532,6 +535,13 @@ class DiscordCommands {
               { name: 'Current year', value: 'current_year' },
               { name: 'Previous year', value: 'previous_year' }
             )
+        )
+        .addIntegerOption(option =>
+          option
+            .setName('year')
+            .setDescription('Specific year, e.g. 2025 (overrides period when set)')
+            .setRequired(false)
+            .setMinValue(LEADERBOARD_MIN_YEAR)
         ),
 
       // Max heart rate — self-service, feeds the leaderboard's heart-rate figure
@@ -1937,7 +1947,7 @@ class DiscordCommands {
       {
         name: '🏆 5. Classement',
         value:
-          '`/leaderboard` — Classement de l\'équipe par kilomètres courus ce mois-ci.\n`/leaderboard period:<période>` — Mois précédent, année en cours ou année précédente.\n`/maxhr set bpm:<fcm>` — Renseigne ta FC max pour afficher ton % de FCM moyen dans le classement (`/maxhr clear` pour le masquer).\n\nLe bot publie automatiquement le classement du mois écoulé le 1er de chaque mois.',
+          '`/leaderboard` — Classement de l\'équipe par kilomètres courus ce mois-ci.\n`/leaderboard period:<période>` — Mois précédent, année en cours ou année précédente.\n`/leaderboard year:<année>` — Une année précise (ex. `2025`).\n`/maxhr set bpm:<fcm>` — Renseigne ta FC max pour afficher ton % de FCM moyen dans le classement (`/maxhr clear` pour le masquer).\n\nLe bot publie automatiquement le classement du mois écoulé le 1er de chaque mois.',
         inline: false,
       },
     ];
@@ -2768,19 +2778,29 @@ class DiscordCommands {
     try {
       const choice = options.getString('period') ?? 'current';
       const { memberManager } = this.activityProcessor;
+      const currentYear = LeaderboardManager.getCurrentMonth().year;
+      const yearByChoice = { current_year: currentYear, previous_year: currentYear - 1 };
+      const year = options.getInteger('year') ?? yearByChoice[choice];
+
+      if (year > currentYear) {
+        await interaction.editReply({ content: '❌ `year` cannot be in the future.' });
+        return;
+      }
 
       let result;
       let embed;
-      if (choice === 'current_year' || choice === 'previous_year') {
-        const currentYear = LeaderboardManager.getCurrentMonth().year;
-        const year = choice === 'previous_year' ? currentYear - 1 : currentYear;
+      if (year) {
         result = await this.leaderboardManager.getYearlyLeaderboard({ year, memberManager });
         embed = ActivityEmbedBuilder.buildYearlyLeaderboardEmbed(result);
       } else {
-        const { year, month } = choice === 'previous'
+        const period = choice === 'previous'
           ? LeaderboardManager.getPreviousMonth()
           : LeaderboardManager.getCurrentMonth();
-        result = await this.leaderboardManager.getMonthlyLeaderboard({ year, month, memberManager });
+        result = await this.leaderboardManager.getMonthlyLeaderboard({
+          year: period.year,
+          month: period.month,
+          memberManager,
+        });
         embed = ActivityEmbedBuilder.buildMonthlyLeaderboardEmbed(result);
       }
       await interaction.editReply({ embeds: [embed] });

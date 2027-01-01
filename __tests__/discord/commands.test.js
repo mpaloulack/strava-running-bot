@@ -120,6 +120,19 @@ jest.mock('discord.js', () => {
         mockCmd.options.push(option);
         return mockCmd;
       }),
+      addIntegerOption: jest.fn().mockImplementation((callback) => {
+        const option = {
+          name: '',
+          required: false,
+          setName: jest.fn().mockImplementation((name) => { option.name = name; return option; }),
+          setDescription: jest.fn().mockReturnThis(),
+          setRequired: jest.fn().mockImplementation((req) => { option.required = req; return option; }),
+          setMinValue: jest.fn().mockReturnThis()
+        };
+        callback(option);
+        mockCmd.options.push(option);
+        return mockCmd;
+      }),
       addBooleanOption: jest.fn().mockImplementation((callback) => {
         const option = {
           name: '',
