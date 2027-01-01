@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.2.0](https://github.com/mpaloulack/strava-running-bot/compare/v1.1.5...v1.2.0) (2027-01-01)
+
+
+### Features
+
+* **leaderboard:** add time, pace, elevation and % of max heart rate ([#124](https://github.com/mpaloulack/strava-running-bot/issues/124)) ([d682266](https://github.com/mpaloulack/strava-running-bot/commit/d682266e7dcd4e309e19e5833d9a4b972c55929f))
+* **leaderboard:** add yearly leaderboard ([#126](https://github.com/mpaloulack/strava-running-bot/issues/126)) ([6222941](https://github.com/mpaloulack/strava-running-bot/commit/6222941946ee23524243100518b75b942f41fc30))
+
 ## [1.1.5](https://github.com/mpaloulack/strava-running-bot/compare/v1.1.4...v1.1.5) (2026-12-27)
 
 
