@@ -1764,7 +1764,7 @@ describe('DatabaseManager', () => {
     });
   });
 
-  describe('getMonthlyRunTotals', () => {
+  describe('getDistanceTotals', () => {
     beforeEach(() => {
       DatabaseManager.isInitialized = true;
       DatabaseManager.db = mockDb;
@@ -1785,7 +1785,7 @@ describe('DatabaseManager', () => {
       };
       mockDb.select.mockReturnValue(mockSelectChain);
 
-      const result = await DatabaseManager.getMonthlyRunTotals(
+      const result = await DatabaseManager.getDistanceTotals(
         '2026-04-01T00:00:00.000Z',
         '2026-05-01T00:00:00.000Z',
         ['Run', 'TrailRun', 'VirtualRun']

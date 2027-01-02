@@ -59,8 +59,25 @@ describe('DiscordCommands - /leaderboard', () => {
     };
   });
 
+  const mockOptions = (values) =>
+    mockInteraction.options.getString.mockImplementation(name => values[name] ?? null);
+
+  test.each([
+    ['getMonthlyLeaderboard', { sport: 'cycling' }, { month: 5 }],
+    ['getYearlyLeaderboard', { sport: 'cycling', period: 'current_year' }, {}],
+  ])('passes the chosen sport to %s', async (method, values, extra) => {
+    mockOptions(values);
+    commands.leaderboardManager[method] = jest.fn().mockResolvedValue({ sport: 'cycling', year: 2026, entries: [] });
+
+    await commands.handleLeaderboardCommand(mockInteraction, mockInteraction.options);
+
+    expect(commands.leaderboardManager[method]).toHaveBeenCalledWith({
+      sport: 'cycling', year: 2026, ...extra, memberManager: mockActivityProcessor.memberManager,
+    });
+  });
+
   test('uses current month when no option is supplied', async () => {
-    mockInteraction.options.getString.mockReturnValue(null);
+    mockOptions({ period: null });
 
     await commands.handleLeaderboardCommand(mockInteraction, mockInteraction.options);
 
@@ -68,33 +85,33 @@ describe('DiscordCommands - /leaderboard', () => {
     expect(LeaderboardManager.getCurrentMonth).toHaveBeenCalled();
     expect(LeaderboardManager.getPreviousMonth).not.toHaveBeenCalled();
     expect(commands.leaderboardManager.getMonthlyLeaderboard).toHaveBeenCalledWith({
-      year: 2026, month: 5, memberManager: mockActivityProcessor.memberManager,
+      sport: 'running', year: 2026, month: 5, memberManager: mockActivityProcessor.memberManager,
     });
     expect(ActivityEmbedBuilder.buildMonthlyLeaderboardEmbed).toHaveBeenCalled();
     expect(mockInteraction.editReply).toHaveBeenCalledWith({ embeds: [{ __mockEmbed: true }] });
   });
 
   test('uses previous month when option is "previous"', async () => {
-    mockInteraction.options.getString.mockReturnValue('previous');
+    mockOptions({ period: 'previous' });
 
     await commands.handleLeaderboardCommand(mockInteraction, mockInteraction.options);
 
     expect(LeaderboardManager.getPreviousMonth).toHaveBeenCalled();
     expect(commands.leaderboardManager.getMonthlyLeaderboard).toHaveBeenCalledWith({
-      year: 2026, month: 4, memberManager: mockActivityProcessor.memberManager,
+      sport: 'running', year: 2026, month: 4, memberManager: mockActivityProcessor.memberManager,
     });
   });
 
   test.each([['current_year', 2026], ['previous_year', 2025]])(
     'shows the yearly leaderboard for "%s"', async (choice, year) => {
-      mockInteraction.options.getString.mockReturnValue(choice);
+      mockOptions({ period: choice });
       commands.leaderboardManager.getYearlyLeaderboard = jest.fn().mockResolvedValue({ year, entries: [] });
 
       await commands.handleLeaderboardCommand(mockInteraction, mockInteraction.options);
 
       expect(mockInteraction.options.getString).toHaveBeenCalledWith('period');
       expect(commands.leaderboardManager.getYearlyLeaderboard).toHaveBeenCalledWith({
-        year, memberManager: mockActivityProcessor.memberManager,
+        sport: 'running', year, memberManager: mockActivityProcessor.memberManager,
       });
       expect(commands.leaderboardManager.getMonthlyLeaderboard).not.toHaveBeenCalled();
       expect(mockInteraction.editReply).toHaveBeenCalledWith({ embeds: [{ __mockYearEmbed: true }] });
@@ -102,7 +119,7 @@ describe('DiscordCommands - /leaderboard', () => {
   );
 
   test('shows a specific year, taking precedence over period', async () => {
-    mockInteraction.options.getString.mockReturnValue('previous');
+    mockOptions({ period: 'previous' });
     mockInteraction.options.getInteger.mockReturnValue(2024);
     commands.leaderboardManager.getYearlyLeaderboard = jest.fn().mockResolvedValue({ year: 2024, entries: [] });
 
@@ -110,7 +127,7 @@ describe('DiscordCommands - /leaderboard', () => {
 
     expect(mockInteraction.options.getInteger).toHaveBeenCalledWith('year');
     expect(commands.leaderboardManager.getYearlyLeaderboard).toHaveBeenCalledWith({
-      year: 2024, memberManager: mockActivityProcessor.memberManager,
+      sport: 'running', year: 2024, memberManager: mockActivityProcessor.memberManager,
     });
     expect(commands.leaderboardManager.getMonthlyLeaderboard).not.toHaveBeenCalled();
   });
@@ -136,10 +153,11 @@ describe('DiscordCommands - /leaderboard', () => {
     expect(json.options[0].choices.map(c => c.value))
       .toEqual(['current', 'previous', 'current_year', 'previous_year']);
     expect(json.options[1]).toMatchObject({ name: 'year', required: false, min_value: 2000 });
+    expect(json.options[2].choices.map(c => c.value)).toEqual(['running', 'cycling']);
   });
 
   test('replies with error message when the manager throws', async () => {
-    mockInteraction.options.getString.mockReturnValue('current');
+    mockOptions({ period: 'current' });
     commands.leaderboardManager.getMonthlyLeaderboard.mockRejectedValue(new Error('boom'));
 
     await commands.handleLeaderboardCommand(mockInteraction, mockInteraction.options);

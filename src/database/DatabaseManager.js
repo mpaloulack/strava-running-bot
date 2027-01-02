@@ -990,6 +990,7 @@ class DatabaseManager {
       has_heartrate: activity.has_heartrate ? 1 : 0,
       pr_categories: activity.pr_categories ?? null,
       posted: posted ? 1 : 0,
+      hidden: activity.private === true || activity.hide_from_home === true ? 1 : 0,
       updated_at: new Date().toISOString(),
     };
 
@@ -1067,7 +1068,9 @@ class DatabaseManager {
     return null;
   }
 
-  // Aggregate run stats per active member for a date window.
+  // Aggregate activity stats per active member for a date window, limited to
+  // the given activity types. visibleOnly leaves out private and hidden
+  // activities, and those whose visibility isn't known.
   // SUM over no matching rows is NULL, so a metric that was never recorded
   // stays distinguishable from a real zero. timedDistanceM and hrTimeS are the
   // denominators for pace and heart rate: each covers only the runs that
@@ -1075,7 +1078,7 @@ class DatabaseManager {
   // Date strings are compared lexicographically against `start_date_local`
   // (ISO 8601) — local-day boundaries match what the runner expects ("did
   // that 11pm run on March 31 count for March?").
-  async getMonthlyRunTotals(startDateISO, endDateISO, runTypes) {
+  async getDistanceTotals(startDateISO, endDateISO, types, { visibleOnly = false } = {}) {
     await this.ensureInitialized();
 
     return await this.db.select({
@@ -1092,7 +1095,8 @@ class DatabaseManager {
       .from(activities)
       .innerJoin(members, eq(members.athlete_id, activities.member_athlete_id))
       .where(and(
-        inArray(activities.type, runTypes),
+        inArray(activities.type, types),
+        visibleOnly ? eq(activities.hidden, 0) : undefined,
         gte(activities.start_date_local, startDateISO),
         lt(activities.start_date_local, endDateISO),
         eq(members.is_active, 1),

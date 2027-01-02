@@ -143,3 +143,28 @@ describe('ActivityEmbedBuilder.buildYearlyLeaderboardEmbed', () => {
     expect(json.description).toMatch(/2027[\s\S]*No running activities/);
   });
 });
+
+describe('cycling leaderboard embeds', () => {
+  const entry = {
+    memberName: 'Alice', totalDistanceM: 412300, activityCount: 12,
+    totalMovingTimeS: 52200, timedDistanceM: 412300, totalElevationM: 3120, avgHrPercent: 68,
+  };
+
+  it('uses cycling wording and speed instead of pace', () => {
+    const json = ActivityEmbedBuilder.buildMonthlyLeaderboardEmbed({
+      sport: 'cycling', year: 2026, month: 12, entries: [entry],
+    }).toJSON();
+
+    expect(json.title).toBe('🏆 Monthly Cycling Leaderboard');
+    expect(json.description).toContain('ridden in **December 2026**');
+    expect(json.description).toContain('**412.30 km** · 12 rides');
+    expect(json.description).toContain('⏱️ 14h30 · ⚡ 28.4 km/h · ⛰️ 3,120 m · ❤️ 68%');
+    expect(json.footer.text).toMatch(/^1 rider ·/);
+  });
+
+  it('has its own empty state', () => {
+    const json = ActivityEmbedBuilder.buildYearlyLeaderboardEmbed({ sport: 'cycling', year: 2026, entries: [] }).toJSON();
+    expect(json.title).toBe('🏆 Yearly Cycling Leaderboard');
+    expect(json.description).toContain('No cycling activities');
+  });
+});

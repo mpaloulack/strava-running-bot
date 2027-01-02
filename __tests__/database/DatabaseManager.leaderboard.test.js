@@ -39,7 +39,7 @@ describe('DatabaseManager monthly leaderboard (real SQLite)', () => {
     `).run(String(nextId++), r.athlete, r.type, r.distance, r.time, r.elevation, r.hr, r.date);
   };
 
-  const totals = () => databaseManager.getMonthlyRunTotals(
+  const totals = () => databaseManager.getDistanceTotals(
     '2026-03-01T00:00:00.000Z', '2026-04-01T00:00:00.000Z', ['Run', 'TrailRun', 'VirtualRun']
   );
 
@@ -128,5 +128,39 @@ describe('DatabaseManager monthly leaderboard (real SQLite)', () => {
 
   it('reports false when setting max heart rate for an unknown member', async () => {
     expect(await databaseManager.setMemberMaxHr(424242, 190)).toBe(false);
+  });
+
+  describe('visibleOnly', () => {
+    const rides = () => databaseManager.getDistanceTotals(
+      '2026-03-01T00:00:00.000Z', '2026-04-01T00:00:00.000Z', ['Ride'], { visibleOnly: true }
+    );
+    const ride = (id, over = {}) => ({
+      id, type: 'Ride', distance: 30000, moving_time: 3600, start_date_local: '2026-03-10T08:00:00Z', ...over
+    });
+
+    it('counts only rides known to be visible', async () => {
+      await databaseManager.upsertActivity(1, ride('r1'));
+      await databaseManager.upsertActivity(1, ride('r2', { private: true }));
+      await databaseManager.upsertActivity(1, ride('r3', { hide_from_home: true }));
+      addRun({ type: 'Ride' }); // stored before visibility was recorded
+
+      expect(await rides()).toEqual([expect.objectContaining({ totalDistanceM: 30000, activityCount: 1 })]);
+    });
+
+    it('still counts a visible ride that was not posted', async () => {
+      await databaseManager.upsertActivity(1, ride('r1'), 'strava', { posted: false });
+      expect(await rides()).toHaveLength(1);
+    });
+
+    it('follows a ride whose visibility changes on a later sync', async () => {
+      await databaseManager.upsertActivity(1, ride('r1'));
+      await databaseManager.upsertActivity(1, ride('r1', { hide_from_home: true }));
+      expect(await rides()).toEqual([]);
+    });
+
+    it('does not filter runs by default', async () => {
+      await databaseManager.upsertActivity(1, ride('r1', { type: 'Run', private: true }));
+      expect(await totals()).toHaveLength(1);
+    });
   });
 });
