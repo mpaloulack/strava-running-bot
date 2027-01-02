@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.4.0](https://github.com/mpaloulack/strava-running-bot/compare/v1.3.0...v1.4.0) (2027-01-02)
+
+
+### Features
+
+* **activities:** post gym and racket sessions without distance ([#132](https://github.com/mpaloulack/strava-running-bot/issues/132)) ([fed3987](https://github.com/mpaloulack/strava-running-bot/commit/fed3987812ae513d037ae0c85fbb57a430782113))
+* **leaderboard:** add cycling leaderboard ([#134](https://github.com/mpaloulack/strava-running-bot/issues/134)) ([b4ad5b2](https://github.com/mpaloulack/strava-running-bot/commit/b4ad5b2988cc1408e87eb5db299e97f78f7f3e58))
+
+
+### Bug Fixes
+
+* **activities:** do not re-post recent activities after a restart ([#133](https://github.com/mpaloulack/strava-running-bot/issues/133)) ([3fda923](https://github.com/mpaloulack/strava-running-bot/commit/3fda92390e41d8dd7c3a160b54384b2ab6af5614))
+
 ## [1.3.0](https://github.com/mpaloulack/strava-running-bot/compare/v1.2.0...v1.3.0) (2027-01-02)
 
 
