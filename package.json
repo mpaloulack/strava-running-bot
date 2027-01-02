@@ -42,7 +42,7 @@
     "globals": "^17.15.1",
     "jest": "^30.5.2",
     "nock": "^15.0.7",
-    "nodemon": "^3.1.14",
+    "nodemon": "^3.1.15",
     "supertest": "^7.3.2"
   },
   "engines": {
