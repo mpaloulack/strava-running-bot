@@ -132,6 +132,11 @@ class DiscordCommands {
                 .setRequired(false)
             )
         )
+        .addSubcommand(subcommand =>
+          subcommand
+            .setName('remind')
+            .setDescription('Mention disconnected members in the team channel so they reconnect (admin only)')
+        )
         .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
 
       // Register command
@@ -675,6 +680,9 @@ class DiscordCommands {
     case 'connections':
       await this.listMemberConnections(interaction, options);
       break;
+    case 'remind':
+      await this.remindDisconnectedMembers(interaction);
+      break;
     }
   }
 
@@ -878,12 +886,30 @@ class DiscordCommands {
    * @private
    */
   async _sendChannelNotification(interaction, inactiveMembers) {
-    const mentions = inactiveMembers.map(m => `<@${m.discordUserId}>`).join(' ');
+    // Post in the same channel
+    await this._postReconnectNotice(interaction.channel, inactiveMembers);
+    await interaction.followUp({ 
+      content: `✅ Posted notification in channel mentioning ${inactiveMembers.length} inactive member(s).`, 
+      ephemeral: true 
+    });
     
+    logger.discord.info('Posted channel notification for inactive members', {
+      channel: interaction.channel.id,
+      inactiveMemberCount: inactiveMembers.length
+    });
+  }
+
+  /**
+   * Post a notice asking members to reconnect, and ping them.
+   * @private
+   */
+  async _postReconnectNotice(channel, members) {
+    const userIds = members.map(m => m.discordUserId);
+
     const channelEmbed = new EmbedBuilder()
       .setTitle('🔄 Action Required: Reconnect Your Strava Account')
       .setColor('#FC4C02')
-      .setDescription(`${mentions}\n\nYour Strava connection has expired and needs to be refreshed.`)
+      .setDescription('Your Strava connection has expired and needs to be refreshed.')
       .addFields([
         {
           name: '❓ Why did this happen?',
@@ -899,16 +925,11 @@ class DiscordCommands {
       .setFooter({ text: 'Strava Running Bot' })
       .setTimestamp();
 
-    // Post in the same channel
-    await interaction.channel.send({ embeds: [channelEmbed] });
-    await interaction.followUp({ 
-      content: `✅ Posted notification in channel mentioning ${inactiveMembers.length} inactive member(s).`, 
-      ephemeral: true 
-    });
-    
-    logger.discord.info('Posted channel notification for inactive members', {
-      channel: interaction.channel.id,
-      inactiveMemberCount: inactiveMembers.length
+    // Discord only notifies for mentions in the message text, not in an embed
+    await channel.send({
+      content: userIds.map(id => `<@${id}>`).join(' '),
+      allowedMentions: { users: userIds },
+      embeds: [channelEmbed]
     });
   }
 
@@ -1552,6 +1573,60 @@ class DiscordCommands {
     }
   }
 
+  // Ping active members whose connection is broken, in the team channel.
+  // Members whose state can't be determined (Strava down, rate limited) are
+  // reported to the admin but never pinged.
+  async remindDisconnectedMembers(interaction) {
+    await interaction.deferReply({ ephemeral: true });
+
+    try {
+      const { memberManager, discordBot } = this.activityProcessor;
+      const disconnected = [];
+      const unknown = [];
+      for (const member of await memberManager.getAllMembers()) {
+        const state = await memberManager.getConnectionState(member);
+        if (state === 'disconnected') disconnected.push(member);
+        if (state === 'unknown') unknown.push(member);
+      }
+
+      const names = (members) => members
+        .map(m => m.discordUser?.displayName || `${m.athlete?.firstname} ${m.athlete?.lastname}`)
+        .join(', ');
+      const unknownNote = unknown.length > 0
+        ? `⚠️ Could not check, not mentioned: ${names(unknown)}. Try again later.`
+        : '';
+
+      if (disconnected.length === 0) {
+        await interaction.editReply({ content: unknownNote || '✅ Everyone is connected, nothing to post.' });
+        return;
+      }
+
+      const channel = await discordBot.getChannel();
+      if (!channel) {
+        await interaction.editReply({ content: '❌ No team channel available. Set one with `/settings channel`.' });
+        return;
+      }
+
+      await this._postReconnectNotice(channel, disconnected);
+      logger.discord.info('Posted reconnect reminder', {
+        user: interaction.user.tag,
+        channel: channel.id,
+        disconnected: disconnected.length,
+        unknown: unknown.length
+      });
+      await interaction.editReply({
+        content: [`✅ Reminder posted in <#${channel.id}> for: ${names(disconnected)}.`, unknownNote]
+          .filter(Boolean).join('\n')
+      });
+    } catch (error) {
+      logger.discord.error('Error reminding disconnected members', {
+        user: interaction.user.tag,
+        error: error.message
+      });
+      await interaction.editReply({ content: '❌ Failed to remind disconnected members.' });
+    }
+  }
+
   // Handle the self-service /disconnect command: revoke Strava access and,
   // optionally, leave the team entirely.
   async handleDisconnectCommand(interaction) {
@@ -1946,7 +2021,7 @@ class DiscordCommands {
       fields.push({
         name: '⚙️ 6. Commandes admin',
         value:
-          '`/members list` · `/members inactive` · `/members remove` · `/members deactivate` · `/members reactivate` · `/members revoke` · `/members connections`\n`/members revoke all_reclaimable:True` — Révoque en une fois tous les accès Strava inutilisés (membres désactivés ou passés à intervals.icu).\n`/all-races list` · `/all-races upcoming`\n`/settings channel` · `/settings view`\n`/scheduler weekly` · `/scheduler monthly` · `/scheduler status`\n`/pb status`',
+          '`/members list` · `/members inactive` · `/members remove` · `/members deactivate` · `/members reactivate` · `/members revoke` · `/members connections`\n`/members remind` — Mentionne dans le salon les membres déconnectés pour qu\'ils refassent `/register`.\n`/members revoke all_reclaimable:True` — Révoque en une fois tous les accès Strava inutilisés (membres désactivés ou passés à intervals.icu).\n`/all-races list` · `/all-races upcoming`\n`/settings channel` · `/settings view`\n`/scheduler weekly` · `/scheduler monthly` · `/scheduler status`\n`/pb status`',
         inline: false,
       });
     }
