@@ -385,6 +385,14 @@ class ActivityProcessor {
         for (const activity of activities) {
           // Process each activity with a small delay to avoid rate limiting
           await new Promise(resolve => setTimeout(resolve, 200));
+
+          // This runs at startup, when the in-memory duplicate guard is empty:
+          // only the database knows what was posted before the restart.
+          const stored = await this.memberManager.databaseManager.getActivityById(activity.id);
+          if (stored?.posted) {
+            continue;
+          }
+
           await this.processNewActivity(activity.id, member.athlete.id);
         }
 
