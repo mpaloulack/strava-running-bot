@@ -392,6 +392,25 @@ describe('ActivityEmbedBuilder', () => {
       expect(result).toBe(mockEmbedBuilder);
     });
 
+    it('should show only the time for an indoor session without distance', () => {
+      ActivityEmbedBuilder.createActivityEmbed({
+        ...mockActivity, type: 'WeightTraining', distance: 0, gap_pace: '-', average_heartrate: 112
+      });
+
+      const names = mockEmbedBuilder.addFields.mock.calls.flatMap(([fields]) => fields.map(f => f.name));
+      expect(names).toContain('⏱️ Time');
+      expect(names).toContain('❤️ Avg Heart Rate');
+      expect(names).not.toContain('📏 Distance');
+      expect(names).not.toContain('📈 Grade Adjusted Pace');
+    });
+
+    it('should keep the distance of an indoor session that has one', () => {
+      ActivityEmbedBuilder.createActivityEmbed({ ...mockActivity, type: 'Workout', distance: 3200 });
+
+      const names = mockEmbedBuilder.addFields.mock.calls.flatMap(([fields]) => fields.map(f => f.name));
+      expect(names).toContain('📏 Distance');
+    });
+
     it('should handle activities with zero values', () => {
       const zeroActivity = {
         ...mockActivity,

@@ -2,7 +2,7 @@ const axios = require('axios');
 const config = require('../../config/config');
 const logger = require('../utils/Logger');
 const RateLimiter = require('../utils/RateLimiter');
-const { HTTP, TIME } = require('../constants');
+const { HTTP, TIME, INDOOR_SESSION_TYPES } = require('../constants');
 
 class StravaAPI {
   constructor() {
@@ -422,8 +422,8 @@ class StravaAPI {
       return false;
     }
 
-    // Skip if activity has no distance (manual entries)
-    if (!activity.distance || activity.distance < 100) {
+    // Skip if activity has no distance (manual entries), unless none is expected
+    if (!INDOOR_SESSION_TYPES.includes(activity.type) && (!activity.distance || activity.distance < 100)) {
       logger.strava.debug('Skipping activity with no distance', {
         name: activity.name,
         distance: activity.distance

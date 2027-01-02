@@ -21,6 +21,7 @@ class ActivityFormatter {
       'Walk': '#2ECC40',     // Green
       'Hike': '#8B4513',     // Brown
       'Workout': '#B10DC9',  // Purple
+      'WeightTraining': '#B10DC9', // Purple (same as workouts)
       'default': '#FC4C02'   // Default Strava orange
     };
 
@@ -43,6 +44,11 @@ class ActivityFormatter {
       'Walk': '🚶',
       'Hike': '🥾',
       'Workout': '🏋️',
+      'WeightTraining': '🏋️',
+      'Crossfit': '🏋️',
+      'Yoga': '🧘',
+      'Pilates': '🧘',
+      'RockClimbing': '🧗',
       'default': '🏃'
     };
 
