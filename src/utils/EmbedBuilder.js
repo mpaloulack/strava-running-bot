@@ -6,6 +6,8 @@ const MapRenderer = require('../maps/MapRenderer');
 // Discord caps descriptions at 4096 characters; keep room for "…and N more".
 const LEADERBOARD_ROWS_BUDGET = 4050;
 
+const formatMetres = (metres) => `${Math.round(metres).toLocaleString('en-US')} m`;
+
 const LEADERBOARD_LABELS = {
   running: {
     title: 'Running', verb: 'run', activity: 'run', person: 'runner',
@@ -16,8 +18,6 @@ const LEADERBOARD_LABELS = {
     formatRate: (metres, seconds) => ActivityFormatter.formatSpeed(metres, seconds),
   },
 };
-
-const formatMetres = (metres) => `${Math.round(metres).toLocaleString('en-US')} m`;
 
 /**
  * Shared utility for creating Discord embeds for activities
