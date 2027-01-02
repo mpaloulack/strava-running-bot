@@ -330,6 +330,7 @@ node utils/setup.js validate-webhook
 | `/members reactivate` | Reactivate a deactivated member | `/members reactivate user: @user` |
 | `/members revoke` | Revoke one member's Strava access, or bulk-revoke every reclaimable seat (deactivated members, or active intervals.icu members still holding Strava tokens), without touching membership | `/members revoke user: @user` or `/members revoke all_reclaimable: True` |
 | `/members connections` | Audit every member's provider and connection health (probes Strava/intervals.icu live) | `/members connections` or `/members connections include_inactive: True` |
+| `/members remind` | Mention disconnected members in the team channel so they run `/register` again | `/members remind` |
 | `/botstatus` | Show bot statistics and health | `/botstatus` |
 | `/pb status` | Show PB sync status and stored PBs per member | `/pb status` |
 | `/all-races list` | List all team races | `/all-races list` or `/all-races list status: upcoming` |

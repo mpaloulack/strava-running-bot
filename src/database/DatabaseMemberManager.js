@@ -11,6 +11,9 @@ class DatabaseMemberManager {
   constructor() {
     this.databaseManager = databaseManager;
     this.isInitialized = false;
+    // Athletes whose refresh token Strava refused, as opposed to a refresh
+    // that failed for a passing reason (outage, rate limit).
+    this.rejectedRefreshes = new Set();
   }
 
   async initialize() {
@@ -212,6 +215,7 @@ class DatabaseMemberManager {
             athleteId: member.athleteId
           });
 
+          this.rejectedRefreshes.delete(member.athleteId);
           return newTokens.access_token;
         } catch (error) {
           logger.database.error('Token refresh failed', {
@@ -220,8 +224,12 @@ class DatabaseMemberManager {
             stack: error.stack
           });
 
-          // If refresh fails with 401, token was revoked - user needs to re-auth
-          if (error.response?.status === 401) {
+          // StravaAPI wraps the axios error, so the response sits on `cause`.
+          // An "Application" error is about our own credentials, not the member's.
+          const response = error.response ?? error.cause?.response;
+          const isAppError = response?.data?.errors?.some(e => e.resource === 'Application');
+          if ([400, 401].includes(response?.status) && !isAppError) {
+            this.rejectedRefreshes.add(member.athleteId);
             logger.database.warn('Token was revoked - user needs to re-authenticate', {
               athleteId: member.athleteId
             });
@@ -307,6 +315,21 @@ class DatabaseMemberManager {
     const jsonToken = await this._getTokensFromJsonFallback(member);
 
     return jsonToken;
+  }
+
+  // 'connected', 'disconnected' (the member must /register again) or 'unknown'
+  // (credentials look fine but couldn't be verified right now). Skips the
+  // legacy JSON fallback, whose tokens may be long dead. For intervals.icu it
+  // only checks that a key is stored, not that the key still works.
+  async getConnectionState(member) {
+    const provider = member.provider || 'strava';
+    // null when nothing is stored, or when it can't be decrypted
+    const stored = await this.getStoredProviderTokens(member, provider);
+    if (!stored) return 'disconnected';
+    if (provider === 'intervals') return stored.api_key ? 'connected' : 'disconnected';
+
+    if (await this._getTokensFromDatabase(member)) return 'connected';
+    return !stored.refresh_token || this.rejectedRefreshes.has(member.athleteId) ? 'disconnected' : 'unknown';
   }
 
   // Return the raw, decrypted credentials this member has stored for the given

@@ -411,7 +411,7 @@ describe('DiscordCommands', () => {
       const membersCommand = commands.find(cmd => cmd.name === 'members');
 
       expect(membersCommand).toBeDefined();
-      expect(membersCommand.options).toHaveLength(7); // list, inactive, remove, deactivate, reactivate, revoke, connections
+      expect(membersCommand.options).toHaveLength(8); // list, inactive, remove, deactivate, reactivate, revoke, connections, remind
       expect(membersCommand.options.map(o => o.name)).toEqual(
         expect.arrayContaining(['list', 'inactive', 'remove', 'deactivate', 'reactivate', 'revoke', 'connections'])
       );
@@ -784,7 +784,10 @@ describe('DiscordCommands', () => {
 
       await discordCommands.listInactiveMembers(mockInteraction, mockInteraction.options);
 
+      // Mentions inside an embed don't notify anyone, so they must be in content
       expect(mockInteraction.channel.send).toHaveBeenCalledWith({
+        content: '<@987654321>',
+        allowedMentions: { users: ['987654321'] },
         embeds: [expect.any(Object)]
       });
       expect(mockInteraction.followUp).toHaveBeenCalledWith({
@@ -890,6 +893,8 @@ describe('DiscordCommands', () => {
       await discordCommands.listInactiveMembers(mockInteraction, mockInteraction.options);
 
       expect(mockInteraction.channel.send).toHaveBeenCalledWith({
+        content: '<@987654321> <@111222333>',
+        allowedMentions: { users: ['987654321', '111222333'] },
         embeds: [expect.any(Object)]
       });
       expect(mockInteraction.followUp).toHaveBeenCalledWith({

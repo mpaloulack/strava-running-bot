@@ -1152,4 +1152,77 @@ describe('DatabaseMemberManager', () => {
       expect(result).toEqual(member);
     });
   });
+
+  describe('getConnectionState', () => {
+    const member = { athleteId: 12345, provider: 'strava', tokens: { encrypted: 'data' } };
+    const expired = { access_token: 'old', refresh_token: 'r', expires_at: 1000 };
+    let refreshAccessToken;
+
+    // StravaAPI wraps the axios error, leaving the response on `cause`
+    const refusal = (status, resource) => new Error('Failed to refresh access token', {
+      cause: Object.assign(new Error('http'), { response: { status, data: { errors: [{ resource }] } } })
+    });
+
+    beforeEach(() => {
+      refreshAccessToken = jest.fn();
+      jest.doMock('../../src/strava/api', () => jest.fn());
+      require('../../src/strava/api').mockImplementation(() => ({ refreshAccessToken }));
+      mockDatabaseManager.updateTokens.mockResolvedValue(true);
+    });
+
+    it('is connected with a token that is still valid', async () => {
+      EncryptionUtils.decryptTokens.mockReturnValue({ ...expired, expires_at: Date.now() / 1000 + 3600 });
+      expect(await memberManager.getConnectionState(member)).toBe('connected');
+    });
+
+    it('is connected once an expired token refreshes', async () => {
+      EncryptionUtils.decryptTokens.mockReturnValue(expired);
+      refreshAccessToken.mockResolvedValue({ access_token: 'new', refresh_token: 'r2', expires_at: Date.now() / 1000 + 3600 });
+      expect(await memberManager.getConnectionState(member)).toBe('connected');
+    });
+
+    it('is disconnected when credentials are missing or cannot be decrypted', async () => {
+      EncryptionUtils.decryptTokens.mockReturnValue(null);
+      expect(await memberManager.getConnectionState(member)).toBe('disconnected');
+    });
+
+    it('is disconnected when an expired token has no refresh token', async () => {
+      EncryptionUtils.decryptTokens.mockReturnValue({ ...expired, refresh_token: undefined });
+      expect(await memberManager.getConnectionState(member)).toBe('disconnected');
+    });
+
+    it.each([400, 401])('is disconnected when Strava refuses the refresh token (%i)', async (status) => {
+      EncryptionUtils.decryptTokens.mockReturnValue(expired);
+      refreshAccessToken.mockRejectedValue(refusal(status, 'RefreshToken'));
+      expect(await memberManager.getConnectionState(member)).toBe('disconnected');
+    });
+
+    it.each([
+      ['an outage', () => refusal(503, 'Service')],
+      ['a network error', () => new Error('Failed to refresh access token', { cause: new Error('ECONNRESET') })],
+      ['a problem with our own app credentials', () => refusal(401, 'Application')],
+    ])('is unknown, not disconnected, after %s', async (_label, makeError) => {
+      EncryptionUtils.decryptTokens.mockReturnValue(expired);
+      refreshAccessToken.mockRejectedValue(makeError());
+      expect(await memberManager.getConnectionState(member)).toBe('unknown');
+    });
+
+    it('recovers after a refusal once a refresh succeeds', async () => {
+      EncryptionUtils.decryptTokens.mockReturnValue(expired);
+      refreshAccessToken.mockRejectedValueOnce(refusal(400, 'RefreshToken'));
+      await memberManager.getConnectionState(member);
+      refreshAccessToken.mockResolvedValueOnce({ access_token: 'new', refresh_token: 'r2', expires_at: Date.now() / 1000 + 3600 });
+      await memberManager.getConnectionState(member);
+      refreshAccessToken.mockRejectedValueOnce(refusal(503, 'Service'));
+      expect(await memberManager.getConnectionState(member)).toBe('unknown');
+    });
+
+    it('checks the stored key for intervals.icu members', async () => {
+      const intervalsMember = { ...member, provider: 'intervals' };
+      EncryptionUtils.decryptTokens.mockReturnValue({ api_key: 'key' });
+      expect(await memberManager.getConnectionState(intervalsMember)).toBe('connected');
+      EncryptionUtils.decryptTokens.mockReturnValue(null);
+      expect(await memberManager.getConnectionState(intervalsMember)).toBe('disconnected');
+    });
+  });
 });
