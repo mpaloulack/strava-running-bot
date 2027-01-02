@@ -306,7 +306,7 @@ node utils/setup.js validate-webhook
 | `/sync` | Sync recent Strava activities and update Personal Bests | `/sync` or `/sync from: 2025-01-01` |
 | `/pb check` | View your personal bests (or another member's) | `/pb check` or `/pb check member: @user` |
 | `/pb add` | Manually add PBs from a specific Strava activity | `/pb add activity_url: https://www.strava.com/activities/123456` |
-| `/leaderboard` | Monthly or yearly ranking by distance, with time, pace, elevation and % of max HR | `/leaderboard` or `/leaderboard period: Previous year` |
+| `/leaderboard` | Monthly or yearly ranking by distance, with time, pace, elevation and % of max HR | `/leaderboard`, `/leaderboard period: Previous year` or `/leaderboard year: 2025` |
 | `/maxhr` | Set, view or clear your max heart rate (opt-in for the leaderboard's HR figure) | `/maxhr set bpm: 190`, `/maxhr view`, `/maxhr clear` |
 
 ### Race Management Commands
