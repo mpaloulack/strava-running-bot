@@ -328,6 +328,99 @@ describe('RateLimiter', () => {
   // that was actually dispatched - nothing guarded the drain loop itself. With
   // `processing` stuck true, every later request sat in the queue forever with
   // no log, no timeout and no recovery.
+  describe('upstream 429', () => {
+    const RESET_MS = 15 * 60 * 1000;
+    // API clients wrap the axios error, so the status sits on `cause`.
+    const tooManyRequests = (headers) => new Error('Failed to fetch activity 1', {
+      cause: Object.assign(new Error('Request failed with status code 429'), {
+        response: { status: 429, headers }
+      })
+    });
+
+    beforeEach(() => {
+      jest.useFakeTimers({ now: new Date('2027-01-01T23:53:54Z') });
+      rateLimiter = new RateLimiter(null, logger.strava, { resetIntervalMs: RESET_MS });
+    });
+
+    afterEach(() => {
+      rateLimiter.shutdown();
+      jest.useRealTimers();
+    });
+
+    it('should hold the queue until the next window, then retry the same request', async () => {
+      const request = jest.fn().mockRejectedValueOnce(tooManyRequests()).mockResolvedValue('ok');
+      const queued = jest.fn().mockResolvedValue('next');
+      const first = rateLimiter.executeRequest(request);
+      const second = rateLimiter.executeRequest(queued);
+
+      await jest.advanceTimersByTimeAsync(6 * 60 * 1000); // 23:59:54
+      expect(request).toHaveBeenCalledTimes(1);
+      expect(queued).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(10 * 1000); // 00:00:04
+      await expect(first).resolves.toBe('ok');
+      await expect(second).resolves.toBe('next');
+      expect(request).toHaveBeenCalledTimes(2);
+    });
+
+    it('should keep waiting window after window when the daily limit is spent', async () => {
+      const request = jest.fn();
+      for (let i = 0; i < 6; i++) request.mockRejectedValueOnce(tooManyRequests());
+      request.mockResolvedValue('ok');
+      const result = rateLimiter.executeRequest(request);
+
+      await jest.advanceTimersByTimeAsync(6 * RESET_MS);
+      await expect(result).resolves.toBe('ok');
+      expect(request).toHaveBeenCalledTimes(7);
+    });
+
+    it('should honour a Retry-After header over the window boundary', async () => {
+      const request = jest.fn().mockRejectedValueOnce(tooManyRequests({ 'retry-after': '30' })).mockResolvedValue('ok');
+      const result = rateLimiter.executeRequest(request);
+
+      await jest.advanceTimersByTimeAsync(31 * 1000);
+      await expect(result).resolves.toBe('ok');
+    });
+
+    it('should not look stalled while pausing, nor right after', async () => {
+      const request = jest.fn().mockRejectedValueOnce(tooManyRequests())
+        .mockImplementation(() => new Promise(() => {}));
+      rateLimiter.executeRequest(request).catch(() => {});
+      rateLimiter.executeRequest(jest.fn()).catch(() => {});
+
+      await jest.advanceTimersByTimeAsync(6 * 60 * 1000);
+      expect(rateLimiter.isStalled()).toBe(false);
+      await jest.advanceTimersByTimeAsync(10 * 1000);
+      expect(request).toHaveBeenCalledTimes(2);
+      expect(rateLimiter.isStalled()).toBe(false);
+      expect(logger.strava.error).not.toHaveBeenCalled();
+    });
+
+    it('should not look stalled while waiting on its own limit', async () => {
+      rateLimiter.requests.short = new Array(240).fill(Date.now());
+      const request = jest.fn().mockResolvedValue('ok');
+      const result = rateLimiter.executeRequest(request);
+
+      await jest.advanceTimersByTimeAsync(10 * 60 * 1000);
+      expect(rateLimiter.isStalled()).toBe(false);
+      expect(logger.strava.error).not.toHaveBeenCalled();
+
+      await jest.advanceTimersByTimeAsync(6 * 60 * 1000);
+      await expect(result).resolves.toBe('ok');
+    });
+
+    it('should give up after a few backoffs without a known reset interval', async () => {
+      rateLimiter = new RateLimiter();
+      const request = jest.fn().mockRejectedValue(tooManyRequests());
+      const result = rateLimiter.executeRequest(request);
+      const assertion = expect(result).rejects.toThrow('Failed to fetch activity 1');
+
+      await jest.advanceTimersByTimeAsync(10 * 1000);
+      await assertion;
+      expect(request).toHaveBeenCalledTimes(4);
+    });
+  });
+
   describe('stall recovery', () => {
     const stalledLimiter = () => new RateLimiter(null, logger.strava, {
       watchdogMs: 50,
