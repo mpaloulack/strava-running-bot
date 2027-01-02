@@ -2,14 +2,17 @@ const axios = require('axios');
 const config = require('../../config/config');
 const logger = require('../utils/Logger');
 const RateLimiter = require('../utils/RateLimiter');
-const { HTTP } = require('../constants');
+const { HTTP, TIME } = require('../constants');
 
 class StravaAPI {
   constructor() {
     this.baseURL = config.strava.baseUrl;
     this.clientId = config.strava.clientId;
     this.clientSecret = config.strava.clientSecret;
-    this.rateLimiter = new RateLimiter();
+    // Strava's 15-minute windows reset at 0, 15, 30 and 45 minutes past the hour
+    this.rateLimiter = new RateLimiter(null, logger.strava, {
+      resetIntervalMs: 15 * TIME.MS_PER_MINUTE
+    });
   }
 
   // Generate OAuth authorization URL

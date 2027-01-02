@@ -14,6 +14,13 @@ const SLOW_REQUEST_MS = 5 * 1000;
 // How long the oldest queued entry may wait before the backlog is reported.
 const BACKLOG_WARN_MS = 60 * 1000;
 const NON_RETRIABLE_STATUSES = new Set([400, 401, 403, 404]);
+// Margin past a window boundary, for clock skew with the provider.
+const RESET_MARGIN_MS = 2 * 1000;
+
+// API clients wrap axios errors, leaving the HTTP response on `cause`.
+function getResponse(error) {
+  return error.response ?? error.cause?.response;
+}
 
 function isTransientError(error) {
   if (error.code && TRANSIENT_CODES.has(error.code)) return true;
@@ -36,6 +43,13 @@ class RateLimiter {
     // Hard ceiling on how long one request may hold the serialized queue.
     // 0 disables it (tests that drive the queue manually).
     this.watchdogMs = options.watchdogMs ?? HTTP.QUEUE_WATCHDOG_MS;
+
+    // Set when the provider's windows reset on fixed clock boundaries (Strava:
+    // every quarter hour). A 429 then pauses the queue until the next boundary
+    // instead of using up a few short retries.
+    this.resetIntervalMs = options.resetIntervalMs ?? 0;
+    // While in the future, the queue is waiting on purpose, not stalled.
+    this.pausedUntil = 0;
 
     // Default: Strava read rate limits: 300/15min, 3000/day — using 80% as safety margin
     this.limits = limits || {
@@ -87,12 +101,27 @@ class RateLimiter {
     this.lastProgressAt = Date.now();
   }
 
+  isPaused() {
+    return Date.now() < this.pausedUntil;
+  }
+
+  /**
+   * Deliberate wait on a rate limit. Counts as progress once over, so the
+   * time spent here is never mistaken for a stall.
+   */
+  async _pause(waitMs) {
+    this.pausedUntil = Date.now() + waitMs;
+    await new Promise(resolve => setTimeout(resolve, waitMs));
+    this.noteProgress();
+  }
+
   /**
    * Work is queued, a loop claims to be running, and nothing has advanced for
    * longer than a healthy request could possibly take.
    */
   isStalled() {
     return this.processing
+      && !this.isPaused()
       && this.requestQueue.length > 0
       && (Date.now() - this.lastProgressAt) > this.stallAfterMs;
   }
@@ -141,7 +170,7 @@ class RateLimiter {
       return;
     }
 
-    const rateLimited = !this.canMakeRequest();
+    const rateLimited = this.isPaused() || !this.canMakeRequest();
     const detail = {
       queueLength: this.requestQueue.length,
       oldestQueuedMs,
@@ -361,7 +390,7 @@ class RateLimiter {
           });
 
           // Wait before trying again
-          await new Promise(resolve => setTimeout(resolve, waitTime));
+          await this._pause(waitTime);
           continue;
         }
 
@@ -399,7 +428,8 @@ class RateLimiter {
             resolve(result);
             break;
           } catch (error) {
-            const status = error.response?.status;
+            const response = getResponse(error);
+            const status = response?.status;
 
             if (error.code === WATCHDOG_CODE) {
               this.log.error('Request exceeded watchdog timeout - abandoning to unblock queue', {
@@ -418,6 +448,25 @@ class RateLimiter {
             }
 
             const isRateLimit = status === 429;
+            const retryAfterHeader = response?.headers?.['retry-after'];
+
+            // Every request behind this one would be refused too, so wait for
+            // the window to reset. Not counted as an attempt: when the daily
+            // limit is spent this can take several windows.
+            if (isRateLimit && this.resetIntervalMs) {
+              const waitMs = retryAfterHeader
+                ? parseInt(retryAfterHeader, 10) * 1000
+                : this.resetIntervalMs - (Date.now() % this.resetIntervalMs) + RESET_MARGIN_MS;
+
+              this.log.warn('Provider rate limit exceeded, pausing the queue', {
+                waitMs,
+                context,
+                queueLength: this.requestQueue.length
+              });
+              await this._pause(waitMs);
+              continue;
+            }
+
             const isTransient = !isRateLimit && isTransientError(error);
             const canRetry = (isRateLimit || isTransient) && attempt < MAX_RETRIES;
 
@@ -427,7 +476,6 @@ class RateLimiter {
               break;
             }
 
-            const retryAfterHeader = error.response?.headers?.['retry-after'];
             const waitMs = isRateLimit
               ? (retryAfterHeader ? parseInt(retryAfterHeader, 10) * 1000 : RETRY_BASE_MS * Math.pow(2, attempt))
               : RETRY_BASE_MS * Math.pow(2, attempt);
@@ -496,6 +544,7 @@ class RateLimiter {
     this.requests.daily = [];
     this.requestQueue = [];
     this.processing = false;
+    this.pausedUntil = 0;
 
     // Clearing `processing` while a loop is still live would let a second
     // drainer start alongside it, so retire the current generation too.
