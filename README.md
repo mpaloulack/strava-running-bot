@@ -684,7 +684,7 @@ SCHEDULER_TIMEZONE="America/New_York"  # Default: UTC
 
 ### Application Settings
 
-- **Activity Filters**: Automatically filters activities without distance (weight training, etc.) and processes recent activities
+- **Activity Filters**: Automatically filters activities without distance (except gym and racket sessions) and processes recent activities
 - **Rate Limiting**: Conservative Strava API limits (80 requests/15min, 900/day) with request queuing and 20%/10% safety margin
 - **Posting Delay**: Configurable delay before posting activities (default: 15 minutes) to allow for activity completion
 - **Route Visualization**: GPS routes drawn over OpenStreetMap tiles, composited by the bot and attached to Discord embeds (no API key or map service account)

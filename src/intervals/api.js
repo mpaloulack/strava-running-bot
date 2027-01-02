@@ -2,7 +2,7 @@ const axios = require('axios');
 const config = require('../../config/config');
 const logger = require('../utils/Logger');
 const RateLimiter = require('../utils/RateLimiter');
-const { HTTP } = require('../constants');
+const { HTTP, INDOOR_SESSION_TYPES } = require('../constants');
 const PolylineUtils = require('../utils/PolylineUtils');
 const { TIME } = require('../constants');
 
@@ -404,7 +404,7 @@ class IntervalsAPI {
       return false;
     }
 
-    if (!activity.distance || activity.distance < 100) {
+    if (!INDOOR_SESSION_TYPES.includes(activity.type) && (!activity.distance || activity.distance < 100)) {
       logger.intervals.debug('Skipping activity with no distance', {
         name: activity.name,
         distance: activity.distance

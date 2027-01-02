@@ -2,9 +2,14 @@ const config = require('../../config/config');
 const { EmbedBuilder, AttachmentBuilder } = require('discord.js');
 const ActivityFormatter = require('./ActivityFormatter');
 const MapRenderer = require('../maps/MapRenderer');
+const { INDOOR_SESSION_TYPES } = require('../constants');
 
 // Discord caps descriptions at 4096 characters; keep room for "…and N more".
 const LEADERBOARD_ROWS_BUDGET = 4050;
+
+// Gym and racket sessions: distance and pace would only read "0.00 km" and "-".
+const isSessionWithoutDistance = (activity) =>
+  INDOOR_SESSION_TYPES.includes(activity.type) && !activity.distance;
 
 const formatMetres = (metres) => `${Math.round(metres).toLocaleString('en-US')} m`;
 
@@ -197,17 +202,23 @@ class ActivityEmbedBuilder {
    */
   static _addCoreActivityFields(embed, activity, displayType) {
     const activity_time = activity.isRace ? activity.elapsed_time : activity.moving_time;
+    const time = {
+      name: '⏱️ Time',
+      value: ActivityFormatter.formatTime(activity_time),
+      inline: true,
+    };
+    if (isSessionWithoutDistance(activity)) {
+      embed.addFields([time]);
+      return;
+    }
+
     embed.addFields([
       {
         name: '📏 Distance',
         value: ActivityFormatter.formatDistance(activity.distance),
         inline: true,
       },
-      {
-        name: '⏱️ Time',
-        value: ActivityFormatter.formatTime(activity_time),
-        inline: true,
-      }
+      time
     ]);
     // Strava's legacy `type` reports trail runs as plain 'Run', but
     // intervals.icu sends 'TrailRun'/'VirtualRun' literally — all run-like
@@ -237,7 +248,7 @@ class ActivityEmbedBuilder {
    * @param {Object} activity - Activity data
    */
   static _addOptionalActivityFields(embed, activity) {
-    if (activity.gap_pace) {
+    if (activity.gap_pace && !isSessionWithoutDistance(activity)) {
       embed.addFields([{
         name: '📈 Grade Adjusted Pace',
         value: activity.gap_pace,

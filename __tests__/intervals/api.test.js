@@ -781,6 +781,10 @@ describe('IntervalsAPI', () => {
       expect(logger.intervals.debug).toHaveBeenCalledWith('Skipping short activity', expect.any(Object));
     });
 
+    it('should accept an indoor session without distance', () => {
+      expect(intervalsAPI.shouldPostActivity({ ...baseActivity, type: 'WeightTraining', distance: null })).toBe(true);
+    });
+
     it('should reject activities with no distance', () => {
       const noDistanceActivity = { ...baseActivity, distance: 0 };
 

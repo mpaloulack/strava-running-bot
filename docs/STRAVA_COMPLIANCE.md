@@ -52,7 +52,7 @@ The bot automatically filters out:
 - Flagged activities (`activity.flagged = true`)
 - Activities older than 24 hours (for webhook posting)
 - Short activities (less than 1 minute)
-- Activities without distance (manual entries)
+- Activities without distance (manual entries), except gym and racket sessions
 
 ## 🔐 Data Security
 

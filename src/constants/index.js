@@ -121,6 +121,15 @@ const PB_EFFORT_LABELS = {
 // Activity types that support PB tracking
 const SUPPORTED_PB_TYPES = ['Run'];
 
+// Activities that legitimately have no distance. Anything else without one is
+// a manual entry or a failed recording, and isn't posted. Strava files most
+// indoor sports under 'Workout'; intervals.icu uses the specific names.
+const INDOOR_SESSION_TYPES = [
+  'WeightTraining', 'Workout', 'Crossfit', 'HighIntensityIntervalTraining',
+  'Pilates', 'Yoga', 'Elliptical', 'StairStepper', 'RockClimbing',
+  'Badminton', 'Padel', 'Pickleball', 'Racquetball', 'Squash', 'TableTennis', 'Tennis',
+];
+
 // Activity types counted toward the monthly running leaderboard.
 // Wider than SUPPORTED_PB_TYPES because the leaderboard just sums distance —
 // trail and treadmill runs are still running, even though Strava only emits
@@ -176,6 +185,7 @@ module.exports = {
   CHANNEL_TYPE,
   PB_EFFORT_LABELS,
   SUPPORTED_PB_TYPES,
+  INDOOR_SESSION_TYPES,
   LEADERBOARD_RUN_TYPES,
   PB_DISTANCE_TOLERANCE_PERCENT,
   STRAVA_PR_RECORD_TYPE_MAP,

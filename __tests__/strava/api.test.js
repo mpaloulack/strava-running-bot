@@ -843,6 +843,21 @@ describe('StravaAPI', () => {
         expect(logger.strava.debug).toHaveBeenCalledWith('Skipping activity with no distance', expect.any(Object));
       });
 
+      it.each(['WeightTraining', 'Workout'])('should accept a %s without distance', (type) => {
+        expect(stravaAPI.shouldPostActivity({ ...baseActivity, type, distance: 0 })).toBe(true);
+      });
+
+      it('should still reject a hidden or very short indoor session', () => {
+        const session = { ...baseActivity, type: 'WeightTraining', distance: 0 };
+        expect(stravaAPI.shouldPostActivity({ ...session, hide_from_home: true })).toBe(false);
+        expect(stravaAPI.shouldPostActivity({ ...session, private: true })).toBe(false);
+        expect(stravaAPI.shouldPostActivity({ ...session, moving_time: 30 })).toBe(false);
+      });
+
+      it('should reject a ride without distance', () => {
+        expect(stravaAPI.shouldPostActivity({ ...baseActivity, type: 'Ride', distance: 0 })).toBe(false);
+      });
+
       it('should reject activities with very little distance', () => {
         const lowDistanceActivity = { ...baseActivity, distance: 50 }; // 50 meters
         
