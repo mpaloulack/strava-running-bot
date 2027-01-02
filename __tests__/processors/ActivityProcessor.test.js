@@ -630,6 +630,20 @@ describe('ActivityProcessor', () => {
       jest.spyOn(activityProcessor, 'processNewActivity').mockResolvedValue();
     });
 
+    it('should not re-post an activity already posted before a restart', async () => {
+      mockMemberManager.databaseManager.getActivityById
+        .mockResolvedValueOnce({ strava_activity_id: '111', posted: 1 })
+        .mockResolvedValueOnce({ strava_activity_id: '222', posted: 0 });
+
+      const processPromise = activityProcessor.processRecentActivities(6);
+      await jest.runAllTimersAsync();
+      await processPromise;
+
+      // A stored but unposted one may have become public since: still checked
+      expect(activityProcessor.processNewActivity).toHaveBeenCalledTimes(1);
+      expect(activityProcessor.processNewActivity).toHaveBeenCalledWith(222, mockMember.athlete.id);
+    });
+
     it('should process recent activities for all members', async () => {
       const hoursBack = 6;
       const expectedAfter = Math.floor((Date.now() - (6 * 60 * 60 * 1000)) / 1000);
