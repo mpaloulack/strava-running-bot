@@ -2,7 +2,7 @@ const databaseManager = require('../database/DatabaseManager');
 const logger = require('../utils/Logger');
 const ActivityFormatter = require('../utils/ActivityFormatter');
 const BestEffortCalculator = require('../utils/BestEffortCalculator');
-const { PB_EFFORT_LABELS, SUPPORTED_PB_TYPES, CATEGORY_DISTANCES, PB_DISTANCE_TOLERANCE_PERCENT } = require('../constants');
+const { PB_EFFORT_LABELS, SUPPORTED_PB_TYPES, SYNCED_TYPES, CATEGORY_DISTANCES, PB_DISTANCE_TOLERANCE_PERCENT } = require('../constants');
 
 class PBManager {
   constructor() {
@@ -227,7 +227,7 @@ class PBManager {
       logger.database.info('PB sync page fetched', { discordUserId, page, total: activities.length, runs: runCount });
 
       for (const summary of activities) {
-        if (!SUPPORTED_PB_TYPES.includes(summary.type)) continue;
+        if (!SYNCED_TYPES.includes(summary.type)) continue;
 
         logger.database.info('PB sync processing activity', {
           discordUserId,
@@ -253,7 +253,14 @@ class PBManager {
           };
 
           try {
-            await this.databaseManager.upsertActivity(member.athleteId, detailWithPR);
+            // The same outing may already be stored under its intervals.icu
+            // id, if the member used that provider at the time.
+            const duplicate = await this.databaseManager.findDuplicateActivity(
+              member.athleteId, detail.start_date_local, summary.id, 'strava'
+            );
+            if (!duplicate) {
+              await this.databaseManager.upsertActivity(member.athleteId, detailWithPR);
+            }
           } catch (saveError) {
             logger.database.error('Failed to save activity to DB', {
               activityId: summary.id,

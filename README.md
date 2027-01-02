@@ -306,7 +306,7 @@ node utils/setup.js validate-webhook
 | `/sync` | Sync recent Strava activities and update Personal Bests | `/sync` or `/sync from: 2025-01-01` |
 | `/pb check` | View your personal bests (or another member's) | `/pb check` or `/pb check member: @user` |
 | `/pb add` | Manually add PBs from a specific Strava activity | `/pb add activity_url: https://www.strava.com/activities/123456` |
-| `/leaderboard` | Monthly or yearly ranking by distance, with time, pace, elevation and % of max HR | `/leaderboard`, `/leaderboard period: Previous year` or `/leaderboard year: 2025` |
+| `/leaderboard` | Monthly or yearly ranking by distance, with time, pace, elevation and % of max HR | `/leaderboard`, `/leaderboard period: Previous year`, `/leaderboard year: 2025` or `/leaderboard sport: Cycling` |
 | `/maxhr` | Set, view or clear your max heart rate (opt-in for the leaderboard's HR figure) | `/maxhr set bpm: 190`, `/maxhr view`, `/maxhr clear` |
 
 ### Race Management Commands
@@ -439,7 +439,8 @@ strava-running-bot/
 │   │       ├── 006_add_activities_provider_column.sql
 │   │       ├── 007_align_child_fk_on_update.sql
 │   │       ├── 008_add_activities_posted_column.sql
-│   │       └── 009_add_member_max_hr.sql
+│   │       ├── 009_add_member_max_hr.sql
+│   │       └── 010_add_activities_hidden_column.sql
 │   ├── discord/
 │   │   ├── bot.js                    # Discord client + command registration
 │   │   └── commands.js               # Slash command handlers
@@ -602,7 +603,7 @@ Key/value store used internally for sync checkpoints (e.g. cursor timestamps for
 #### **LeaderboardManager**
 
 - Aggregates the cached `activities` table by member for a calendar month or year
-- Filters to running types (`Run`, `TrailRun`, `VirtualRun`) and active members only
+- Running counts `Run`, `TrailRun` and `VirtualRun`; cycling counts rides except e-bikes, and leaves out private and hidden ones. Active members only
 - Uses `start_date_local` so a 11pm March 31 run counts in March, not April UTC
 - Ranks by distance; also shows moving time, pace (total time / total distance) and elevation gain
 - Shows the time-weighted average % of max heart rate for members who set `/maxhr` and have heart-rate data on at least half their running time

@@ -191,4 +191,27 @@ describe('migration 007 - child FK alignment', () => {
     });
   });
 
+  describe('migration 010 - activities.hidden', () => {
+    it('should only mark as visible what is known to be', async () => {
+      const sql = await fs.readFile(
+        path.join(__dirname, '../../src/database/migrations/010_add_activities_hidden_column.sql'), 'utf8'
+      );
+      raw.exec('ALTER TABLE activities DROP COLUMN hidden');
+      raw.prepare(`
+        INSERT INTO members (athlete_id, discord_id, discord_user_id, is_active, athlete, provider)
+        VALUES (9, 'd9', 'd9', 1, '{}', 'strava')
+      `).run();
+      const insert = raw.prepare(`
+        INSERT INTO activities (strava_activity_id, member_athlete_id, provider, posted) VALUES (?, 9, ?, ?)
+      `);
+      insert.run('1', 'strava', 1);
+      insert.run('2', 'strava', 0);
+      insert.run('i3', 'intervals', 0);
+
+      raw.exec(sql);
+
+      const hidden = raw.prepare('SELECT strava_activity_id id, hidden FROM activities ORDER BY id').all();
+      expect(hidden).toEqual([{ id: '1', hidden: null }, { id: '2', hidden: 1 }, { id: 'i3', hidden: 0 }]);
+    });
+  });
 });

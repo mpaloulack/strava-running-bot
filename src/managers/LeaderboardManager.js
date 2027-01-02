@@ -1,6 +1,12 @@
 const databaseManager = require('../database/DatabaseManager');
 const logger = require('../utils/Logger');
-const { LEADERBOARD_RUN_TYPES } = require('../constants');
+const { LEADERBOARD_RUN_TYPES, LEADERBOARD_RIDE_TYPES } = require('../constants');
+
+const SPORTS = {
+  running: { types: LEADERBOARD_RUN_TYPES, visibleOnly: false },
+  // Many members hide their rides, so those stay out of the public totals.
+  cycling: { types: LEADERBOARD_RIDE_TYPES, visibleOnly: true },
+};
 
 // Below this share of running time with heart-rate data, a monthly average says
 // more about which runs had a sensor than about the month.
@@ -33,13 +39,14 @@ class LeaderboardManager {
     return (hrBeatsWeighted / hrTimeS / maxHr) * 100;
   }
 
-  // Returns { year, month, startDate, endDate, entries: [...] }
+  // Returns { sport, year, month, startDate, endDate, entries: [...] }
   // where each entry is { athleteId, totalDistanceM, activityCount,
   // totalMovingTimeS, timedDistanceM, totalElevationM, avgHrPercent, memberName }
   // (the four stats are null when unavailable),
   // sorted DESC by totalDistanceM (the DB query orders for us).
-  async getMonthlyLeaderboard({ year, month, memberManager }) {
+  async getMonthlyLeaderboard({ sport = 'running', year, month, memberManager }) {
     const window = await this._rankWindow({
+      sport,
       label: 'monthly',
       period: { year, month },
       start: new Date(Date.UTC(year, month - 1, 1)),
@@ -50,8 +57,9 @@ class LeaderboardManager {
   }
 
   // Same shape as getMonthlyLeaderboard, without `month`.
-  async getYearlyLeaderboard({ year, memberManager }) {
+  async getYearlyLeaderboard({ sport = 'running', year, memberManager }) {
     const window = await this._rankWindow({
+      sport,
       label: 'yearly',
       period: { year },
       start: new Date(Date.UTC(year, 0, 1)),
@@ -61,16 +69,18 @@ class LeaderboardManager {
     return { year, ...window };
   }
 
-  async _rankWindow({ label, period, start, end, memberManager }) {
+  async _rankWindow({ sport, label, period, start, end, memberManager }) {
     const startDate = start.toISOString();
     const endDate = end.toISOString();
 
+    const { types, visibleOnly } = SPORTS[sport];
+
     let rows;
     try {
-      rows = await this.databaseManager.getMonthlyRunTotals(startDate, endDate, LEADERBOARD_RUN_TYPES);
+      rows = await this.databaseManager.getDistanceTotals(startDate, endDate, types, { visibleOnly });
     } catch (error) {
       logger.database.error(`Failed to query ${label} leaderboard totals`, {
-        ...period, error: error.message,
+        sport, ...period, error: error.message,
       });
       throw error;
     }
@@ -92,7 +102,7 @@ class LeaderboardManager {
       };
     }));
 
-    return { startDate, endDate, entries };
+    return { sport, startDate, endDate, entries };
   }
 }
 

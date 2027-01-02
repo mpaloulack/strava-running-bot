@@ -602,7 +602,7 @@ describe('PBManager', () => {
     it('should call getActivity for each Run in the list', async () => {
       const activities = [
         { id: 10, type: 'Run' },
-        { id: 11, type: 'Ride' }, // Should be skipped
+        { id: 11, type: 'Swim' }, // Should be skipped
         { id: 12, type: 'Run' },
       ];
       mockStravaAPI.getAthleteActivities
@@ -615,6 +615,31 @@ describe('PBManager', () => {
       expect(mockStravaAPI.getActivity).toHaveBeenCalledTimes(2);
       expect(mockStravaAPI.getActivity).toHaveBeenCalledWith(10, 'token');
       expect(mockStravaAPI.getActivity).toHaveBeenCalledWith(12, 'token');
+    });
+
+    it.each(['Ride', 'VirtualRide', 'VirtualRun'])('should store a %s, with no PB check', async (type) => {
+      const detail = { id: 11, type, distance: 42000, start_date_local: '2026-01-10T10:00:00Z', hide_from_home: true };
+      mockStravaAPI.getAthleteActivities.mockResolvedValueOnce([{ id: 11, type }]).mockResolvedValueOnce([]);
+      mockStravaAPI.getActivity.mockResolvedValue(detail);
+
+      const result = await pbManager.syncFromHistory('discord123', 'token', mockStravaAPI);
+
+      expect(DatabaseManager.upsertActivity).toHaveBeenCalledWith(mockMember.athleteId, expect.objectContaining(detail));
+      expect(result).toEqual({ processed: 1, updated: 0, errors: 0 });
+    });
+
+    it('should not store an activity already known under its intervals.icu id', async () => {
+      const detail = { id: 11, type: 'Run', start_date_local: '2026-01-10T10:00:00Z', best_efforts: [] };
+      mockStravaAPI.getAthleteActivities.mockResolvedValueOnce([{ id: 11, type: 'Run' }]).mockResolvedValueOnce([]);
+      mockStravaAPI.getActivity.mockResolvedValue(detail);
+      DatabaseManager.findDuplicateActivity.mockResolvedValueOnce({ strava_activity_id: 'i900' });
+
+      await pbManager.syncFromHistory('discord123', 'token', mockStravaAPI);
+
+      expect(DatabaseManager.findDuplicateActivity).toHaveBeenCalledWith(
+        mockMember.athleteId, '2026-01-10T10:00:00Z', 11, 'strava'
+      );
+      expect(DatabaseManager.upsertActivity).not.toHaveBeenCalled();
     });
 
     it('should return correct summary { processed, updated, errors }', async () => {

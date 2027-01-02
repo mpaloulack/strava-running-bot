@@ -1,7 +1,7 @@
 const LeaderboardManager = require('../../src/managers/LeaderboardManager');
 
 jest.mock('../../src/database/DatabaseManager', () => ({
-  getMonthlyRunTotals: jest.fn(),
+  getDistanceTotals: jest.fn(),
 }));
 
 jest.mock('../../src/utils/Logger', () => ({
@@ -62,16 +62,38 @@ describe('LeaderboardManager', () => {
     });
   });
 
+  describe('sport', () => {
+    beforeEach(() => databaseManager.getDistanceTotals.mockResolvedValue([]));
+    const lastQuery = () => databaseManager.getDistanceTotals.mock.calls.at(-1).slice(2);
+
+    it('counts every run by default', async () => {
+      const result = await manager.getMonthlyLeaderboard({ year: 2026, month: 3, memberManager });
+      expect(result.sport).toBe('running');
+      expect(lastQuery()).toEqual([['Run', 'TrailRun', 'VirtualRun'], { visibleOnly: false }]);
+    });
+
+    it.each(['getMonthlyLeaderboard', 'getYearlyLeaderboard'])(
+      'counts only visible rides, without e-bikes, for cycling (%s)', async (method) => {
+        const result = await manager[method]({ sport: 'cycling', year: 2026, month: 3, memberManager });
+        expect(result.sport).toBe('cycling');
+        const [types, options] = lastQuery();
+        expect(types).toEqual(expect.arrayContaining(['Ride', 'VirtualRide']));
+        expect(types).not.toContain('EBikeRide');
+        expect(options).toEqual({ visibleOnly: true });
+      }
+    );
+  });
+
   describe('getYearlyLeaderboard', () => {
     it('queries the whole calendar year and returns no month', async () => {
-      databaseManager.getMonthlyRunTotals.mockResolvedValue([
+      databaseManager.getDistanceTotals.mockResolvedValue([
         { athleteId: 111, totalDistanceM: 1500000, activityCount: 150 },
       ]);
       memberManager.getMemberByAthleteId.mockResolvedValueOnce({ discordUser: { displayName: 'Alice' } });
 
       const result = await manager.getYearlyLeaderboard({ year: 2026, memberManager });
 
-      const [startDate, endDate] = databaseManager.getMonthlyRunTotals.mock.calls.at(-1);
+      const [startDate, endDate] = databaseManager.getDistanceTotals.mock.calls.at(-1);
       expect(startDate).toBe('2026-01-01T00:00:00.000Z');
       expect(endDate).toBe('2027-01-01T00:00:00.000Z');
       expect(result).toMatchObject({ year: 2026, startDate, endDate });
@@ -80,7 +102,7 @@ describe('LeaderboardManager', () => {
     });
 
     it('logs and rethrows when the database query fails', async () => {
-      databaseManager.getMonthlyRunTotals.mockRejectedValueOnce(new Error('connection lost'));
+      databaseManager.getDistanceTotals.mockRejectedValueOnce(new Error('connection lost'));
       const logger = require('../../src/utils/Logger');
 
       await expect(manager.getYearlyLeaderboard({ year: 2026, memberManager })).rejects.toThrow('connection lost');
@@ -93,29 +115,29 @@ describe('LeaderboardManager', () => {
 
   describe('getMonthlyLeaderboard', () => {
     it('queries the right date window (UTC month boundaries) and run types', async () => {
-      databaseManager.getMonthlyRunTotals.mockResolvedValue([]);
+      databaseManager.getDistanceTotals.mockResolvedValue([]);
 
       await manager.getMonthlyLeaderboard({ year: 2026, month: 3, memberManager });
 
-      expect(databaseManager.getMonthlyRunTotals).toHaveBeenCalledTimes(1);
-      const [startDate, endDate, runTypes] = databaseManager.getMonthlyRunTotals.mock.calls[0];
+      expect(databaseManager.getDistanceTotals).toHaveBeenCalledTimes(1);
+      const [startDate, endDate, runTypes] = databaseManager.getDistanceTotals.mock.calls[0];
       expect(startDate).toBe('2026-03-01T00:00:00.000Z');
       expect(endDate).toBe('2026-04-01T00:00:00.000Z');
       expect(runTypes).toEqual(expect.arrayContaining(['Run', 'TrailRun', 'VirtualRun']));
     });
 
     it('rolls year boundary into next-January end date when month is December', async () => {
-      databaseManager.getMonthlyRunTotals.mockResolvedValue([]);
+      databaseManager.getDistanceTotals.mockResolvedValue([]);
 
       await manager.getMonthlyLeaderboard({ year: 2026, month: 12, memberManager });
 
-      const [startDate, endDate] = databaseManager.getMonthlyRunTotals.mock.calls[0];
+      const [startDate, endDate] = databaseManager.getDistanceTotals.mock.calls[0];
       expect(startDate).toBe('2026-12-01T00:00:00.000Z');
       expect(endDate).toBe('2027-01-01T00:00:00.000Z');
     });
 
     it('attaches member display names to each entry', async () => {
-      databaseManager.getMonthlyRunTotals.mockResolvedValue([
+      databaseManager.getDistanceTotals.mockResolvedValue([
         { athleteId: 111, totalDistanceM: 50000, activityCount: 5 },
         { athleteId: 222, totalDistanceM: 30000, activityCount: 3 },
       ]);
@@ -137,7 +159,7 @@ describe('LeaderboardManager', () => {
     });
 
     it('falls back to "Unknown" when member lookup returns null', async () => {
-      databaseManager.getMonthlyRunTotals.mockResolvedValue([
+      databaseManager.getDistanceTotals.mockResolvedValue([
         { athleteId: 999, totalDistanceM: 12000, activityCount: 1 },
       ]);
       memberManager.getMemberByAthleteId.mockResolvedValueOnce(null);
@@ -149,7 +171,7 @@ describe('LeaderboardManager', () => {
 
     it('logs and rethrows when the database query fails', async () => {
       const dbError = new Error('connection lost');
-      databaseManager.getMonthlyRunTotals.mockRejectedValue(dbError);
+      databaseManager.getDistanceTotals.mockRejectedValue(dbError);
       const logger = require('../../src/utils/Logger');
 
       await expect(
@@ -163,7 +185,7 @@ describe('LeaderboardManager', () => {
     });
 
     it('returns empty entries array when no rows match', async () => {
-      databaseManager.getMonthlyRunTotals.mockResolvedValue([]);
+      databaseManager.getDistanceTotals.mockResolvedValue([]);
 
       const result = await manager.getMonthlyLeaderboard({ year: 2026, month: 3, memberManager });
 
@@ -171,7 +193,7 @@ describe('LeaderboardManager', () => {
     });
 
     it('coerces numeric strings from SQLite SUM/COUNT to numbers', async () => {
-      databaseManager.getMonthlyRunTotals.mockResolvedValue([
+      databaseManager.getDistanceTotals.mockResolvedValue([
         { athleteId: 111, totalDistanceM: '50000.5', activityCount: '5' },
       ]);
       memberManager.getMemberByAthleteId.mockResolvedValueOnce({
@@ -188,7 +210,7 @@ describe('LeaderboardManager', () => {
 
     describe('run stats', () => {
       const entryFor = async (row) => {
-        databaseManager.getMonthlyRunTotals.mockResolvedValue([
+        databaseManager.getDistanceTotals.mockResolvedValue([
           { athleteId: 1, totalDistanceM: 30000, activityCount: 3, ...row },
         ]);
         memberManager.getMemberByAthleteId.mockResolvedValueOnce(null);

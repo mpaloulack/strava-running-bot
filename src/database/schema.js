@@ -131,6 +131,8 @@ const activities = sqliteTable('activities', {
   // still become postable later, and the intervals.icu poll needs to tell the
   // two apart across restarts.
   posted: integer('posted').notNull().default(1),
+  // Private or hidden from the home feed on Strava. NULL = unknown.
+  hidden: integer('hidden'),
   has_heartrate: integer('has_heartrate'),
   pr_categories: text('pr_categories'),
   created_at: text('created_at').default(sql`CURRENT_TIMESTAMP`),

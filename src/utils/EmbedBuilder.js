@@ -6,6 +6,17 @@ const MapRenderer = require('../maps/MapRenderer');
 // Discord caps descriptions at 4096 characters; keep room for "…and N more".
 const LEADERBOARD_ROWS_BUDGET = 4050;
 
+const LEADERBOARD_LABELS = {
+  running: {
+    title: 'Running', verb: 'run', activity: 'run', person: 'runner',
+    formatRate: (metres, seconds) => ActivityFormatter.formatPace(metres, seconds),
+  },
+  cycling: {
+    title: 'Cycling', verb: 'ridden', activity: 'ride', person: 'rider',
+    formatRate: (metres, seconds) => ActivityFormatter.formatSpeed(metres, seconds),
+  },
+};
+
 const formatMetres = (metres) => `${Math.round(metres).toLocaleString('en-US')} m`;
 
 /**
@@ -265,14 +276,15 @@ class ActivityEmbedBuilder {
   /**
    * Second line of a leaderboard row. Metrics we don't have are left out.
    * @param {Object} entry - Leaderboard entry
+   * @param {Function} formatRate - Formats (metres, seconds) as a pace or speed
    * @returns {string} Stats joined by separators, empty when none is available
    */
-  static _leaderboardStats({ totalMovingTimeS, timedDistanceM, totalElevationM, avgHrPercent }) {
+  static _leaderboardStats({ totalMovingTimeS, timedDistanceM, totalElevationM, avgHrPercent }, formatRate) {
     const stats = [];
     if (totalMovingTimeS && timedDistanceM) {
       stats.push(
         `⏱️ ${ActivityFormatter.formatDuration(totalMovingTimeS)}`,
-        `⚡ ${ActivityFormatter.formatPace(timedDistanceM, totalMovingTimeS)}`
+        `⚡ ${formatRate(timedDistanceM, totalMovingTimeS)}`
       );
     }
     if (Number.isFinite(totalElevationM)) stats.push(`⛰️ ${formatMetres(totalElevationM)}`);
@@ -282,56 +294,60 @@ class ActivityEmbedBuilder {
 
   /**
    * Build the leaderboard embed for a month.
-   * @param {{year: number, month: number, entries: Array<Object>}} data - Result of LeaderboardManager.getMonthlyLeaderboard
+   * @param {{sport: string, year: number, month: number, entries: Array<Object>}} data - Result of LeaderboardManager.getMonthlyLeaderboard
    * @returns {EmbedBuilder}
    */
-  static buildMonthlyLeaderboardEmbed({ year, month, entries }) {
+  static buildMonthlyLeaderboardEmbed({ sport, year, month, entries }) {
     const periodLabel = new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString('en-US', {
       month: 'long', year: 'numeric', timeZone: 'UTC',
     });
-    return ActivityEmbedBuilder._buildLeaderboardEmbed('🏆 Monthly Running Leaderboard', periodLabel, entries);
+    return ActivityEmbedBuilder._buildLeaderboardEmbed('Monthly', periodLabel, entries, sport);
   }
 
   /**
    * Build the leaderboard embed for a calendar year.
-   * @param {{year: number, entries: Array<Object>}} data - Result of LeaderboardManager.getYearlyLeaderboard
+   * @param {{sport: string, year: number, entries: Array<Object>}} data - Result of LeaderboardManager.getYearlyLeaderboard
    * @returns {EmbedBuilder}
    */
-  static buildYearlyLeaderboardEmbed({ year, entries }) {
-    return ActivityEmbedBuilder._buildLeaderboardEmbed('🏆 Yearly Running Leaderboard', String(year), entries);
+  static buildYearlyLeaderboardEmbed({ sport, year, entries }) {
+    return ActivityEmbedBuilder._buildLeaderboardEmbed('Yearly', String(year), entries, sport);
   }
 
   /**
-   * Build an embed listing members ranked by total run distance.
+   * Build an embed listing members ranked by total distance.
    * Rows go into the description (4096-char budget) rather than a single field
    * (1024-char limit) so the embed scales to a few dozen runners; rows past
    * the budget are replaced by an "and N more" line.
-   * @param {string} title - Embed title
+   * @param {string} frequency - 'Monthly' or 'Yearly'
    * @param {string} periodLabel - Human-readable period, e.g. "March 2026"
    * @param {Array<Object>} entries - Leaderboard entries, already ranked
+   * @param {string} [sport] - 'running' or 'cycling'
    * @returns {EmbedBuilder}
    */
-  static _buildLeaderboardEmbed(title, periodLabel, entries) {
+  static _buildLeaderboardEmbed(frequency, periodLabel, entries, sport = 'running') {
+    const labels = LEADERBOARD_LABELS[sport];
+    const plural = (count, noun) => `${count} ${noun}${count === 1 ? '' : 's'}`;
+    const heading = `Total kilometres ${labels.verb} in **${periodLabel}**\n`;
     const embed = new EmbedBuilder()
-      .setTitle(title)
+      .setTitle(`🏆 ${frequency} ${labels.title} Leaderboard`)
       .setColor('#D4AF37')
       .setTimestamp();
 
     if (!entries || entries.length === 0) {
-      embed.setDescription(`Total kilometres run in **${periodLabel}**\n\n📭 No running activities recorded for any team member.`);
+      embed.setDescription(`${heading}\n📭 No ${sport} activities recorded for any team member.`);
       return embed;
     }
 
     const medal = (i) => (i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : `**${i + 1}.**`);
     const lines = entries.map((entry, i) => {
       const km = (entry.totalDistanceM / 1000).toFixed(2);
-      const runs = `${entry.activityCount} run${entry.activityCount === 1 ? '' : 's'}`;
-      const stats = ActivityEmbedBuilder._leaderboardStats(entry);
+      const count = plural(entry.activityCount, labels.activity);
+      const stats = ActivityEmbedBuilder._leaderboardStats(entry, labels.formatRate);
       // Discord trims ordinary leading spaces, hence the em spaces.
-      return `${medal(i)} ${entry.memberName} — **${km} km** · ${runs}${stats ? `\n\u2003\u2003${stats}` : ''}`;
+      return `${medal(i)} ${entry.memberName} — **${km} km** · ${count}${stats ? `\n\u2003\u2003${stats}` : ''}`;
     });
 
-    let description = `Total kilometres run in **${periodLabel}**\n`;
+    let description = heading;
     let shown = 0;
     for (const line of lines) {
       if (description.length + line.length + 1 > LEADERBOARD_ROWS_BUDGET) break;
@@ -343,7 +359,7 @@ class ActivityEmbedBuilder {
 
     const sum = (key) => entries.reduce((total, e) => total + (e[key] || 0), 0);
     const footer = [
-      `${entries.length} runner${entries.length === 1 ? '' : 's'}`,
+      plural(entries.length, labels.person),
       `${(sum('totalDistanceM') / 1000).toFixed(2)} km total`,
     ];
     if (sum('totalMovingTimeS') > 0) footer.push(ActivityFormatter.formatDuration(sum('totalMovingTimeS')));

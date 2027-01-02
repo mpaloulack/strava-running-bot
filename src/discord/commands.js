@@ -528,7 +528,7 @@ class DiscordCommands {
       // Running leaderboard for a month or a year (km per team member)
       new SlashCommandBuilder()
         .setName('leaderboard')
-        .setDescription('Show running kilometres ranking for a month or a year')
+        .setDescription('Show the running or cycling kilometres ranking for a month or a year')
         .addStringOption(option =>
           option
             .setName('period')
@@ -547,6 +547,16 @@ class DiscordCommands {
             .setDescription('Specific year, e.g. 2025 (overrides period when set)')
             .setRequired(false)
             .setMinValue(LEADERBOARD_MIN_YEAR)
+        )
+        .addStringOption(option =>
+          option
+            .setName('sport')
+            .setDescription('Running (default) or cycling (private and hidden rides are not counted)')
+            .setRequired(false)
+            .addChoices(
+              { name: 'Running', value: 'running' },
+              { name: 'Cycling', value: 'cycling' }
+            )
         ),
 
       // Max heart rate — self-service, feeds the leaderboard's heart-rate figure
@@ -2022,7 +2032,7 @@ class DiscordCommands {
       {
         name: '🏆 5. Classement',
         value:
-          '`/leaderboard` — Classement de l\'équipe par kilomètres courus ce mois-ci.\n`/leaderboard period:<période>` — Mois précédent, année en cours ou année précédente.\n`/leaderboard year:<année>` — Une année précise (ex. `2025`).\n`/maxhr set bpm:<fcm>` — Renseigne ta FC max pour afficher ton % de FCM moyen dans le classement (`/maxhr clear` pour le masquer).\n\nLe bot publie automatiquement le classement du mois écoulé le 1er de chaque mois.',
+          '`/leaderboard` — Classement de l\'équipe par kilomètres courus ce mois-ci.\n`/leaderboard period:<période>` — Mois précédent, année en cours ou année précédente.\n`/leaderboard year:<année>` — Une année précise (ex. `2025`).\n`/leaderboard sport:Cycling` — Le classement vélo (sorties privées ou masquées non comptées).\n`/maxhr set bpm:<fcm>` — Renseigne ta FC max pour afficher ton % de FCM moyen dans le classement (`/maxhr clear` pour le masquer).\n\nLe bot publie automatiquement le classement du mois écoulé le 1er de chaque mois.',
         inline: false,
       },
     ];
@@ -2852,6 +2862,7 @@ class DiscordCommands {
 
     try {
       const choice = options.getString('period') ?? 'current';
+      const sport = options.getString('sport') ?? 'running';
       const { memberManager } = this.activityProcessor;
       const currentYear = LeaderboardManager.getCurrentMonth().year;
       const yearByChoice = { current_year: currentYear, previous_year: currentYear - 1 };
@@ -2865,13 +2876,14 @@ class DiscordCommands {
       let result;
       let embed;
       if (year) {
-        result = await this.leaderboardManager.getYearlyLeaderboard({ year, memberManager });
+        result = await this.leaderboardManager.getYearlyLeaderboard({ sport, year, memberManager });
         embed = ActivityEmbedBuilder.buildYearlyLeaderboardEmbed(result);
       } else {
         const period = choice === 'previous'
           ? LeaderboardManager.getPreviousMonth()
           : LeaderboardManager.getCurrentMonth();
         result = await this.leaderboardManager.getMonthlyLeaderboard({
+          sport,
           year: period.year,
           month: period.month,
           memberManager,
@@ -2882,9 +2894,10 @@ class DiscordCommands {
 
       logger.discord.info('Leaderboard rendered', {
         user: interaction.user.tag,
+        sport,
         year: result.year,
         month: result.month,
-        runners: result.entries.length,
+        members: result.entries.length,
       });
     } catch (error) {
       logger.discord.error('Error rendering leaderboard', {
