@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.3.0](https://github.com/mpaloulack/strava-running-bot/compare/v1.2.0...v1.3.0) (2027-01-02)
+
+
+### Features
+
+* **leaderboard:** allow picking a specific year ([#127](https://github.com/mpaloulack/strava-running-bot/issues/127)) ([2b727a5](https://github.com/mpaloulack/strava-running-bot/commit/2b727a504be2f0abc00aec058c77d836ae4e4407))
+* **members:** add /members remind for disconnected members ([#129](https://github.com/mpaloulack/strava-running-bot/issues/129)) ([56b846b](https://github.com/mpaloulack/strava-running-bot/commit/56b846b164cd1b9d495117a7cfddfb8e27600378))
+
+
+### Bug Fixes
+
+* **strava:** wait for the rate limit to reset instead of dropping requests ([#128](https://github.com/mpaloulack/strava-running-bot/issues/128)) ([10d6017](https://github.com/mpaloulack/strava-running-bot/commit/10d6017466df18410a7d9747dd886eff42170b44))
+
 ## [1.2.0](https://github.com/mpaloulack/strava-running-bot/compare/v1.1.5...v1.2.0) (2027-01-01)
 
 
